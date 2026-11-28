@@ -9,12 +9,20 @@ body {
 }
 a { color: #0b5fff; }
 .site-header, .site-footer { text-align: center; padding: 1.5rem 1rem; }
+.site-nav { display: flex; gap: 0.5rem; justify-content: center; margin-top: 0.9rem; flex-wrap: wrap; }
+.site-nav-link {
+  padding: 0.45rem 1rem; border: 1px solid #c3ccd6; border-radius: 20px;
+  background: #fff; color: #1c2430; text-decoration: none; font-size: 0.92rem; font-weight: 600;
+}
+.site-nav-link:hover { border-color: #0b5fff; color: #0b5fff; }
+.site-nav-link.is-active { background: #0b5fff; border-color: #0b5fff; color: #fff; }
 .site-header h1 { margin: 0 0 0.25rem; font-size: 1.9rem; }
 .site-header p { margin: 0; color: #55606e; }
 .site-footer { color: #7a8593; font-size: 0.85rem; }
 .container { max-width: 1024px; margin: 0 auto; padding: 0 1rem 2rem; }
 
 .status { min-height: 1.5em; margin: 0 0 0.75rem; color: #55606e; }
+.status:empty { display: none; }
 .status--error { color: #b3261e; font-weight: 600; }
 
 .toolbar {
@@ -319,14 +327,15 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
    Globe interaktif (halaman utama) — adaptasi vanilla FlagGlobe
    ========================================================================== */
 .globe-section {
-  position: relative; margin: 0.5rem auto 1.25rem; max-width: 560px;
+  position: relative; margin: 0.5rem auto 1.25rem; max-width: 720px;
   text-align: center;
 }
 .globe {
-  position: relative; width: min(560px, 100%); aspect-ratio: 1 / 1;
+  position: relative; width: min(680px, 100%); aspect-ratio: 1 / 1;
   margin: 0 auto; outline: none;
 }
-.globe-root { position: relative; width: 100%; height: 100%; }
+/* overflow hidden: saat globe di-zoom, bagian yang keluar viewport terpotong. */
+.globe-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .globe-canvas-host {
   position: absolute; inset: 0; cursor: grab; opacity: 0;
   transition: opacity 0.7s ease;
@@ -370,6 +379,50 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
 .globe-card-meta { margin: 0.3rem 0 0; font-size: 0.88rem; color: #55606e; }
 .globe-card-hint { margin: 0.45rem 0 0; font-size: 0.8rem; color: #7a8593; font-style: italic; }
 .globe-hint { margin: 0.4rem 0 0; font-size: 0.85rem; color: #7a8593; }
+.globe-cta { margin: 0.9rem 0 0; }
+.btn-list {
+  display: inline-block; padding: 0.6rem 1.3rem; border-radius: 20px;
+  background: #0b5fff; color: #fff; text-decoration: none; font-weight: 600; font-size: 0.95rem;
+}
+.btn-list:hover { background: #0047c2; }
+
+/* Panel filter & sorting mengambang di atas globe (Fitur 2 tetap terlihat
+   di beranda, tanpa merusak tampilan bersih yang hanya globe). */
+.globe-filter-slot {
+  position: absolute; top: 0.75rem; left: 0.75rem; z-index: 5;
+  max-width: min(320px, calc(100% - 1.5rem)); text-align: left;
+  background: rgba(255,255,255,0.95); border: 1px solid #dde3e9; border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.14); padding: 0.7rem 0.8rem;
+}
+.globe-filter-slot:empty { display: none; }
+.globe-filter-slot .filter-bar {
+  flex-direction: column; align-items: stretch; gap: 0.55rem;
+  margin-bottom: 0; padding: 0; border: none; box-shadow: none; background: transparent;
+}
+.globe-filter-slot .filter-bar--sub { margin-top: 0.55rem; }
+.globe-filter-slot .filter-group { flex-direction: column; align-items: stretch; gap: 0.2rem; }
+.globe-filter-slot .filter-select { width: 100%; }
+.globe-filter-slot .filter-reset-btn { margin-left: 0; justify-content: center; }
+
+/* Kontrol zoom globe (gulir / tombol / keyboard + - 0). */
+.globe-zoom {
+  position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 6;
+  display: flex; align-items: center; gap: 0.15rem;
+  background: rgba(255,255,255,0.95); border: 1px solid #dde3e9; border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15); padding: 0.2rem;
+}
+.globe-zoom-btn {
+  width: 2rem; height: 2rem; border: none; border-radius: 50%;
+  background: transparent; font-size: 1.1rem; font-weight: 700; cursor: pointer; color: #1c2430;
+}
+.globe-zoom-btn:hover:not(:disabled) { background: #eef1f4; }
+.globe-zoom-btn:disabled { opacity: 0.35; cursor: default; }
+.globe-zoom-label {
+  min-width: 3rem; text-align: center; font-size: 0.85rem; font-weight: 600;
+  border: none; background: transparent; cursor: pointer; color: #1c2430; padding: 0.2rem 0.1rem;
+}
+.globe-zoom-label:hover { color: #0b5fff; }
+
 .filter-bar--sub { margin-bottom: 0.75rem; }
 
 @media (max-width: 560px) {

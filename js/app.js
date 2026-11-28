@@ -1,6 +1,12 @@
 // Bootstrap aplikasi: Jelajah Negara — REST Client
 // Mengintegrasikan Fitur 2 (Filter Region & Sorting), Fitur 3 (Halaman
 // Detail), Fitur 4 (Favorit + Statistik) dan Globe interaktif (halaman utama).
+//
+// Tampilan memakai 3 view (routing hash):
+//   #/            -> Beranda: HANYA globe (bersih). Filter & sorting tampil
+//                    sebagai panel mengambang di atas globe.
+//   #/daftar      -> Daftar negara: kartu + filter & sorting + statistik.
+//   #/detail/KEY  -> Detail negara: halaman sendiri (globe & daftar disembunyikan).
 import {
   fetchCountryList,
   fetchCountryDetail,
@@ -15,14 +21,22 @@ import { createFlagGlobe, centroid } from './feature-globe.js';
 import { REGION_CENTERS } from './country-coordinates.js';
 import { flagImageUrl, formatNumber, escapeHtml, computeStats } from './utils.js';
 
-const view = document.getElementById('view');
 const statusEl = document.getElementById('status');
 const globeSection = document.getElementById('globe-section');
+const listSection = document.getElementById('list-section');
+const detailSection = document.getElementById('detail-section');
 const globeEl = document.getElementById('globe');
 const globeCard = document.getElementById('globe-card');
+const globeFilterSlot = document.getElementById('globe-filter-slot');
+const listFilterSlot = document.getElementById('list-filter-slot');
+const listView = document.getElementById('list-view');
+const detailView = document.getElementById('detail-view');
+const navGlobe = document.getElementById('nav-globe');
+const navList = document.getElementById('nav-list');
 
 const state = {
-  viewMode: 'list', // 'list' atau 'detail'
+  viewMode: 'globe', // 'globe' | 'list' | 'detail'
+  previousView: 'list', // view asal sebelum masuk detail (untuk tombol kembali)
   selectedCountry: null,
   region: '',
   subregion: '',
@@ -55,6 +69,48 @@ function setupNoticeHtml() {
     </ol>
     <p>Atau coba dulu tanpa key: <a href="?demo=1">mode demo (data contoh 10 negara)</a>.</p>
   </section>`;
+}
+
+// --- View (routing hash) -------------------------------------------------
+// Satu-satunya tempat yang menampilkan/menyembunyikan ketiga view.
+// Filter & sorting dirender ke slot yang sesuai view aktif, supaya selalu
+// terlihat (di globe sebagai panel mengambang, di daftar sebagai bar biasa).
+function showView(view) {
+  state.viewMode = view;
+  if (globeSection) globeSection.hidden = view !== 'globe';
+  if (listSection) listSection.hidden = view !== 'list';
+  if (detailSection) detailSection.hidden = view !== 'detail';
+  if (navGlobe) {
+    navGlobe.classList.toggle('is-active', view === 'globe');
+    if (view === 'globe') navGlobe.setAttribute('aria-current', 'page');
+    else navGlobe.removeAttribute('aria-current');
+  }
+  if (navList) {
+    navList.classList.toggle('is-active', view === 'list');
+    if (view === 'list') navList.setAttribute('aria-current', 'page');
+    else navList.removeAttribute('aria-current');
+  }
+  if (view === 'list') {
+    // renderUI() ikut menempatkan filter ke slot daftar.
+    if (state.countries.length > 0) renderUI();
+    else loadData();
+  } else {
+    renderFilterControls();
+  }
+  window.scrollTo({ top: 0 });
+}
+
+function routeFromHash() {
+  const hash = window.location.hash;
+  if (hash.startsWith('#/detail/')) {
+    const key = decodeURIComponent(hash.replace('#/detail/', ''));
+    if (key) loadDetail(key);
+    else showView('globe');
+  } else if (hash === '#/daftar') {
+    showView('list');
+  } else {
+    showView('globe');
+  }
 }
 
 // --- Globe ---------------------------------------------------------------
@@ -109,7 +165,7 @@ function initGlobe() {
   globe = createFlagGlobe(globeEl, {
     onSelect: (marker) => {
       hideGlobeCard();
-      if (marker && marker.detailKey) openCountryDetail(marker.detailKey);
+      if (marker && marker.detailKey) goToDetail(marker.detailKey);
     },
     onHover: (marker, flagEl) => showGlobeCard(marker, flagEl),
     onHoverEnd: () => hideGlobeCard(),
@@ -137,6 +193,8 @@ function showGlobeCard(marker, flagEl) {
   `;
   globeCard.hidden = false;
   // Posisikan card di dekat bendera (relatif terhadap section).
+  // getBoundingClientRect sudah memperhitungkan zoom (transform), jadi
+  // card tetap menempel di bendera meski globe diperbesar.
   const sectionRect = globeSection.getBoundingClientRect();
   const flagRect = flagEl.getBoundingClientRect();
   const cardWidth = globeCard.offsetWidth || 220;
@@ -164,14 +222,16 @@ function loadAllCountries() {
     .then((list) => {
       allCountries = list;
       refreshGlobeMarkers();
-      updateSubregionOptions();
+      renderFilterControls();
     })
     .catch(() => {
       allCountries = [];
     });
 }
 
-// Subregion yang ada di region terpilih (dari daftar lengkap).
+// --- Filter & sorting (Fitur 2) — satu kontrol, dipindah antar view --------
+// Kontrol filter dirender ulang ke slot view aktif (bukan diduplikasi),
+// supaya tidak ada id ganda dan event tetap terpasang.
 function subregionsForRegion(region) {
   if (!region || !allCountries) return [];
   const set = new Set();
@@ -204,19 +264,66 @@ function subregionSelectHtml() {
   `;
 }
 
-// Perbarui isi select subregion di tempat (tanpa render ulang penuh).
-function updateSubregionOptions() {
-  const select = document.getElementById('filter-subregion');
-  if (!select || !state.region) return;
-  const options = subregionsForRegion(state.region);
-  select.disabled = false;
-  select.innerHTML =
-    `<option value="">Semua subregion</option>${options
-      .map(
-        (s) =>
-          `<option value="${escapeHtml(s)}" ${s === state.subregion ? 'selected' : ''}>${escapeHtml(s)}</option>`,
-      )
-      .join('')}`;
+function renderFilterControls() {
+  // Detail adalah halaman sendiri: tidak ada filter yang tampil.
+  if (state.viewMode === 'detail') {
+    if (globeFilterSlot) globeFilterSlot.innerHTML = '';
+    if (listFilterSlot) listFilterSlot.innerHTML = '';
+    return;
+  }
+  const target = state.viewMode === 'globe' ? globeFilterSlot : listFilterSlot;
+  const other = state.viewMode === 'globe' ? listFilterSlot : globeFilterSlot;
+  if (other) other.innerHTML = '';
+  if (!target) return;
+  const subHtml = subregionSelectHtml();
+  target.innerHTML = filterBarHtml(state) + (subHtml ? `<div class="filter-bar filter-bar--sub">${subHtml}</div>` : '');
+  attachFilterEvents();
+}
+
+function attachFilterEvents() {
+  const regionSelect = document.getElementById('filter-region');
+  const subregionSelect = document.getElementById('filter-subregion');
+  const sortSelect = document.getElementById('sort-select');
+  const resetBtn = document.getElementById('filter-reset-btn');
+
+  if (regionSelect) {
+    regionSelect.addEventListener('change', (e) => {
+      state.region = e.target.value;
+      state.subregion = '';
+      state.offset = 0;
+      refreshGlobeMarkers();
+      renderFilterControls();
+      loadData();
+    });
+  }
+
+  if (subregionSelect) {
+    subregionSelect.addEventListener('change', (e) => {
+      state.subregion = e.target.value;
+      state.offset = 0;
+      refreshGlobeMarkers();
+      loadData();
+    });
+  }
+
+  if (sortSelect) {
+    sortSelect.addEventListener('change', (e) => {
+      state.sort = e.target.value;
+      renderUI();
+    });
+  }
+
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      state.region = '';
+      state.subregion = '';
+      state.sort = 'nama-az';
+      state.offset = 0;
+      refreshGlobeMarkers();
+      renderFilterControls();
+      loadData();
+    });
+  }
 }
 
 // --- Kartu negara (Fitur 4: tombol favorit) ---
@@ -297,24 +404,54 @@ function renderPaginationHtml(meta, offset, limit) {
   `;
 }
 
+// --- Detail (halaman sendiri) ---
+function goToDetail(key) {
+  if (!key) return;
+  // Ingat view asal supaya tombol kembali pulang ke tempat semula.
+  if (state.viewMode !== 'detail') state.previousView = state.viewMode;
+  window.location.hash = `#/detail/${encodeURIComponent(key)}`;
+}
+
+async function loadDetail(key) {
+  // Sudah menampilkan detail yang sama: jangan fetch ulang.
+  if (
+    state.viewMode === 'detail' &&
+    state.selectedCountry &&
+    (state.selectedCountry.detailKey === key || state.selectedCountry.alpha3 === key)
+  ) {
+    showView('detail');
+    return;
+  }
+  setStatus(`Memuat detail negara (${key})…`);
+  try {
+    const country = await fetchCountryDetail(key);
+    state.selectedCountry = country;
+    setStatus('');
+    showView('detail');
+    renderDetailUI();
+  } catch (err) {
+    setStatus(`Gagal memuat detail negara: ${err.message}`, true);
+  }
+}
+
 function renderDetailUI() {
+  if (!detailView) return;
   const isFav = state.selectedCountry
     ? state.favorites.has(state.selectedCountry.detailKey)
     : false;
-  view.innerHTML = detailHtml(state.selectedCountry, isFav);
+  detailView.innerHTML = detailHtml(state.selectedCountry, isFav);
 
   const backBtn = document.getElementById('detail-back-btn');
   if (backBtn) {
+    // Label tombol mengikuti view asal (teks di modul detail selalu
+    // "Kembali ke Daftar Negara", padahal bisa saja kembali ke Globe).
+    backBtn.textContent = state.previousView === 'globe'
+      ? '← Kembali ke Globe'
+      : '← Kembali ke Daftar Negara';
     backBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      state.viewMode = 'list';
       state.selectedCountry = null;
-      history.replaceState(null, '', window.location.pathname + window.location.search);
-      if (state.countries.length > 0) {
-        renderUI();
-      } else {
-        loadData();
-      }
+      window.location.hash = state.previousView === 'globe' ? '#/' : '#/daftar';
     });
   }
 
@@ -331,27 +468,19 @@ function renderDetailUI() {
     });
   }
 
-  view.querySelectorAll('.border-link').forEach((link) => {
+  detailView.querySelectorAll('.border-link').forEach((link) => {
     link.addEventListener('click', (e) => {
       e.preventDefault();
       const key = link.getAttribute('data-detail-key');
-      if (key) openCountryDetail(key);
+      if (key) goToDetail(key);
     });
   });
 }
 
+// --- Daftar negara ---
 function renderUI() {
-  if (globeSection) {
-    globeSection.hidden = state.viewMode !== 'list';
-  }
-  if (state.viewMode === 'detail') {
-    renderDetailUI();
-    return;
-  }
-
+  if (!listView) return;
   const sorted = sortCountries(state.countries, state.sort);
-  const filterHtml = filterBarHtml(state);
-  const subregionHtml = subregionSelectHtml();
   const paginationHtmlContent = renderPaginationHtml(state.meta, state.offset, state.limit);
   const stats = computeStats(state.meta, state.countries, state.favorites);
   const statsBar = statsHtml(stats, isDemoMode());
@@ -378,12 +507,7 @@ function renderUI() {
     ? `<div class="grid">${sorted.map(countryCardHtml).join('')}</div>`
     : `<p class="empty">${state.favOnly ? 'Belum ada negara favorit. Tambahkan favorit lewat tombol ☆ di kartu atau halaman detail.' : 'Tidak ada negara yang ditemukan untuk filter ini.'}</p>`;
 
-  view.innerHTML = `
-    <div class="feature-badge" style="margin-bottom: 0.75rem; font-size: 0.85rem; color: #55606e;">
-      <strong>Fitur Aktif:</strong> Filter Region &amp; Sorting + Halaman Detail Negara + Favorit &amp; Statistik + Globe (klik kartu negara untuk melihat detail)
-    </div>
-    ${filterHtml}
-    ${subregionHtml ? `<div class="filter-bar filter-bar--sub">${subregionHtml}</div>` : ''}
+  listView.innerHTML = `
     <label class="fav-only">
       <input type="checkbox" id="fav-only" ${state.favOnly ? 'checked' : ''}>
       Tampilkan favorit saja
@@ -394,52 +518,12 @@ function renderUI() {
     ${paginationHtmlContent}
   `;
 
-  attachEvents();
+  renderFilterControls();
+  attachListEvents();
 }
 
-function attachEvents() {
-  const regionSelect = document.getElementById('filter-region');
-  const subregionSelect = document.getElementById('filter-subregion');
-  const sortSelect = document.getElementById('sort-select');
-  const resetBtn = document.getElementById('filter-reset-btn');
+function attachListEvents() {
   const favOnlyBox = document.getElementById('fav-only');
-
-  if (regionSelect) {
-    regionSelect.addEventListener('change', (e) => {
-      state.region = e.target.value;
-      state.subregion = '';
-      state.offset = 0;
-      refreshGlobeMarkers();
-      loadData();
-    });
-  }
-
-  if (subregionSelect) {
-    subregionSelect.addEventListener('change', (e) => {
-      state.subregion = e.target.value;
-      state.offset = 0;
-      refreshGlobeMarkers();
-      loadData();
-    });
-  }
-
-  if (sortSelect) {
-    sortSelect.addEventListener('change', (e) => {
-      state.sort = e.target.value;
-      renderUI();
-    });
-  }
-
-  if (resetBtn) {
-    resetBtn.addEventListener('click', () => {
-      state.region = '';
-      state.subregion = '';
-      state.sort = 'nama-az';
-      state.offset = 0;
-      refreshGlobeMarkers();
-      loadData();
-    });
-  }
 
   if (favOnlyBox) {
     favOnlyBox.addEventListener('change', (e) => {
@@ -450,16 +534,16 @@ function attachEvents() {
   }
 
   // Klik kartu negara untuk membuka halaman detail (Fitur 3)
-  view.querySelectorAll('.card-link').forEach((link) => {
+  listView.querySelectorAll('.card-link').forEach((link) => {
     link.addEventListener('click', (e) => {
       e.preventDefault();
       const key = link.getAttribute('data-detail-key');
-      if (key) openCountryDetail(key);
+      if (key) goToDetail(key);
     });
   });
 
   // Event listener tombol-tombol pagination
-  const paginationControls = document.querySelector('.pagination-controls');
+  const paginationControls = listView.querySelector('.pagination-controls');
   if (paginationControls) {
     paginationControls.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-page]');
@@ -472,60 +556,52 @@ function attachEvents() {
       state.offset = (targetPage - 1) * state.limit;
       loadData();
 
-      const viewEl = document.getElementById('view');
-      if (viewEl) {
-        window.scrollTo({
-          top: viewEl.getBoundingClientRect().top + window.scrollY - 20,
-          behavior: 'smooth',
-        });
-      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     });
   }
 }
 
-// Toggle favorit dari tombol di kartu (delegasi sekali, di luar attachEvents
+// Toggle favorit dari tombol di kartu (delegasi sekali, di luar renderUI
 // agar tidak terpasang berulang tiap render).
-view.addEventListener('click', (e) => {
-  const btn = e.target.closest('.card-fav-btn');
-  if (!btn) return;
-  e.preventDefault();
-  const key = btn.getAttribute('data-fav-key');
-  if (!key) return;
-  state.favorites = toggleFavorite(state.favorites, key);
-  saveFavorites(state.favorites);
-  const nowFav = state.favorites.has(key);
-  btn.classList.toggle('is-fav', nowFav);
-  btn.setAttribute('aria-pressed', String(nowFav));
-  btn.title = nowFav ? 'Hapus dari favorit' : 'Tambah ke favorit';
-  btn.textContent = nowFav ? '★ Favorit' : '☆ Favorit';
-  // Perbarui angka favorit di bilah statistik tanpa render ulang penuh.
-  const statsBar = view.querySelector('.stats');
-  if (statsBar) {
-    const stats = computeStats(state.meta, state.countries, state.favorites);
-    statsBar.outerHTML = statsHtml(stats, isDemoMode());
-  }
-});
+if (listView) {
+  listView.addEventListener('click', (e) => {
+    const btn = e.target.closest('.card-fav-btn');
+    if (!btn) return;
+    e.preventDefault();
+    const key = btn.getAttribute('data-fav-key');
+    if (!key) return;
+    state.favorites = toggleFavorite(state.favorites, key);
+    saveFavorites(state.favorites);
+    const nowFav = state.favorites.has(key);
+    btn.classList.toggle('is-fav', nowFav);
+    btn.setAttribute('aria-pressed', String(nowFav));
+    btn.title = nowFav ? 'Hapus dari favorit' : 'Tambah ke favorit';
+    btn.textContent = nowFav ? '★ Favorit' : '☆ Favorit';
+    // Perbarui angka favorit di bilah statistik tanpa render ulang penuh.
+    const statsBar = listView.querySelector('.stats');
+    if (statsBar) {
+      const stats = computeStats(state.meta, state.countries, state.favorites);
+      statsBar.outerHTML = statsHtml(stats, isDemoMode());
+    }
+  });
+}
 
-async function openCountryDetail(key) {
-  statusEl.textContent = `Memuat detail negara (${key})…`;
-  statusEl.classList.remove('status--error');
-  try {
-    const country = await fetchCountryDetail(key);
-    state.viewMode = 'detail';
-    state.selectedCountry = country;
-    window.location.hash = `#/detail/${encodeURIComponent(key)}`;
+// Status (loading/error). Di view globe disembunyikan supaya beranda tetap
+// bersih; error tetap ditampilkan karena penting.
+function setStatus(text, isError = false) {
+  if (!statusEl) return;
+  if (!text) {
     statusEl.textContent = '';
-    renderDetailUI();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  } catch (err) {
-    statusEl.textContent = `Gagal memuat detail negara: ${err.message}`;
-    statusEl.classList.add('status--error');
+    statusEl.classList.remove('status--error');
+    return;
   }
+  if (state.viewMode === 'globe' && !isError) return;
+  statusEl.textContent = text;
+  statusEl.classList.toggle('status--error', isError);
 }
 
 async function loadData() {
-  statusEl.textContent = 'Memuat data negara…';
-  statusEl.classList.remove('status--error');
+  setStatus('Memuat data negara…');
   try {
     if (state.favOnly) {
       // Favorit saja: ambil dari daftar lengkap (cache), saring region /
@@ -546,41 +622,24 @@ async function loadData() {
       state.countries = res.countries || [];
       state.meta = res.meta || { total: state.countries.length, count: state.countries.length, limit: state.limit, offset: state.offset };
     }
-    statusEl.textContent = '';
+    setStatus('');
     renderUI();
   } catch (err) {
-    statusEl.textContent = `Gagal memuat data: ${err.message}`;
-    statusEl.classList.add('status--error');
+    setStatus(`Gagal memuat data: ${err.message}`, true);
   }
 }
 
-window.addEventListener('hashchange', () => {
-  const hash = window.location.hash;
-  if (hash.startsWith('#/detail/')) {
-    const key = decodeURIComponent(hash.replace('#/detail/', ''));
-    if (key) openCountryDetail(key);
-  } else if (state.viewMode === 'detail') {
-    state.viewMode = 'list';
-    state.selectedCountry = null;
-    if (state.countries.length > 0) {
-      renderUI();
-    } else {
-      loadData();
-    }
-  }
-});
+window.addEventListener('hashchange', routeFromHash);
 
 if (!hasRealKey() && !isDemoMode()) {
   if (globeSection) globeSection.hidden = true;
-  view.innerHTML = setupNoticeHtml();
+  if (listView) listView.innerHTML = setupNoticeHtml();
+  showView('list');
 } else {
   initGlobe();
   loadAllCountries();
-  const initialHash = window.location.hash;
-  if (initialHash.startsWith('#/detail/')) {
-    const key = decodeURIComponent(initialHash.replace('#/detail/', ''));
-    openCountryDetail(key);
-  } else {
-    loadData();
-  }
+  routeFromHash();
+  // Di beranda (globe), daftar dimuat di awal supaya siap saat pengguna
+  // pindah ke view daftar. Di view daftar, showView sudah memanggilnya.
+  if (state.viewMode === 'globe') loadData();
 }

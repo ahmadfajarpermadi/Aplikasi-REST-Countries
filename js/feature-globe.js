@@ -16,7 +16,10 @@
 //
 // API:
 //   createFlagGlobe(container, { onSelect, onHover, onHoverEnd })
-//     -> { setMarkers(markers), rotateTo([lat, lng]), destroy() }
+//     -> { setMarkers(markers), rotateTo([lat, lng]), setZoom(z), getZoom(), destroy() }
+// - Zoom (wheel / tombol +,- / keyboard +,-,0): skala cobe (update scale)
+//   + proyeksi bendera ikut membesar, jadi bendera yang bertumpuk
+//   terpisah dan bisa dilihat. Zoom 1x-3x, berpusat di tengah globe.
 //   markers: [{ code, detailKey, name, capital, population, region,
 //               subregion, flagPng, location: [lat, lng] }]
 
@@ -29,6 +32,9 @@ const RELEASE_GRACE_MS = 80;
 const TEXTURE_RETRY_MS = [150, 600, 1500];
 const DEFAULT_THETA = 0.3;
 const DEFAULT_ALTITUDE = 0.125;
+const ZOOM_MIN = 1;
+const ZOOM_MAX = 3;
+const ZOOM_BUTTON_STEP = 0.5;
 
 function clamp01(value) {
   return Math.min(1, Math.max(0, value));
@@ -43,16 +49,16 @@ function toCartesian([lat, lng]) {
 
 // Rotasi yang sama dengan yang diterapkan cobe di GPU, supaya bendera DOM
 // tetap menempel di peta.
-function project([x, y, z], phi, theta, altitude) {
+function project([x, y, z], phi, theta, altitude, scale = 1) {
   const cp = Math.cos(phi);
   const sp = Math.sin(phi);
   const ct = Math.cos(theta);
   const st = Math.sin(theta);
-  const radius = GLOBE_RADIUS * (1 + altitude);
+  const radius = GLOBE_RADIUS * scale * (1 + altitude);
   const sx = (cp * x + sp * z) * radius;
   const sy = (sp * st * x + ct * y - cp * st * z) * radius;
   const depth = -sp * ct * x + st * y + cp * ct * z;
-  return { x: (sx + 1) / 2, y: (1 - sy) / 2, depth, rim: Math.hypot(sx, sy) - GLOBE_RADIUS };
+  return { x: (sx + 1) / 2, y: (1 - sy) / 2, depth, rim: Math.hypot(sx, sy) - GLOBE_RADIUS * scale };
 }
 
 function flagOpacity(depth, rim) {
@@ -143,7 +149,7 @@ export function createFlagGlobe(container, options = {}) {
   container.classList.add('globe-root');
   container.setAttribute('role', 'region');
   container.setAttribute('aria-roledescription', 'globe');
-  container.setAttribute('aria-label', 'Globe negara. Seret atau pakai tombol panah untuk memutar.');
+  container.setAttribute('aria-label', 'Globe negara. Seret atau pakai tombol panah untuk memutar. Gulir atau tombol + / - untuk zoom.');
   container.tabIndex = 0;
 
   const canvasHost = document.createElement('div');
@@ -160,6 +166,41 @@ export function createFlagGlobe(container, options = {}) {
   fallback.hidden = true;
   fallback.textContent = 'Globe tidak tersedia di browser ini (WebGL tidak aktif).';
   container.appendChild(fallback);
+
+  // --- Zoom: tombol + / - / reset + label persentase ---
+  const zoomBar = document.createElement('div');
+  zoomBar.className = 'globe-zoom';
+  zoomBar.setAttribute('role', 'group');
+  zoomBar.setAttribute('aria-label', 'Zoom globe');
+  zoomBar.innerHTML = `
+    <button type="button" class="globe-zoom-btn" data-zoom="out" aria-label="Perkecil globe">−</button>
+    <button type="button" class="globe-zoom-label" data-zoom="reset" aria-label="Reset zoom ke 100%">100%</button>
+    <button type="button" class="globe-zoom-btn" data-zoom="in" aria-label="Perbesar globe">+</button>
+  `;
+  container.appendChild(zoomBar);
+  const zoomLabel = zoomBar.querySelector('.globe-zoom-label');
+  const zoomInBtn = zoomBar.querySelector('[data-zoom="in"]');
+  const zoomOutBtn = zoomBar.querySelector('[data-zoom="out"]');
+
+  function setZoom(z) {
+    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+    if (next === live.zoom) return live.zoom;
+    live.zoom = next;
+    if (zoomLabel) zoomLabel.textContent = `${Math.round(next * 100)}%`;
+    if (zoomInBtn) zoomInBtn.disabled = next >= ZOOM_MAX;
+    if (zoomOutBtn) zoomOutBtn.disabled = next <= ZOOM_MIN;
+    updateFlagSizes();
+    kick();
+    return next;
+  }
+  zoomBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-zoom]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-zoom');
+    if (action === 'in') setZoom(live.zoom + ZOOM_BUTTON_STEP);
+    else if (action === 'out') setZoom(live.zoom - ZOOM_BUTTON_STEP);
+    else if (action === 'reset') setZoom(1);
+  });
 
   const live = {
     phi: initialPhi,
@@ -178,6 +219,7 @@ export function createFlagGlobe(container, options = {}) {
     markers: [],
     hoverPaused: false,
     targetPhi: null,
+    zoom: 1,
   };
 
   let globe = null;
@@ -205,7 +247,7 @@ export function createFlagGlobe(container, options = {}) {
       const el = flagEls[i];
       const marker = live.markers[i];
       if (!el || !marker) continue;
-      const point = project(marker.vector, live.phi, live.theta, live.altitude);
+      const point = project(marker.vector, live.phi, live.theta, live.altitude, live.zoom);
       const opacity = Math.round(flagOpacity(point.depth, point.rim) * 100) / 100;
       const behind = point.depth < 0;
       const zIndex = behind ? '1' : '2';
@@ -246,9 +288,9 @@ export function createFlagGlobe(container, options = {}) {
     if (globe) {
       if (live.size !== renderedSize) {
         renderedSize = live.size;
-        globe.update({ phi: live.phi, theta: live.theta, width: live.size, height: live.size });
+        globe.update({ phi: live.phi, theta: live.theta, width: live.size, height: live.size, scale: live.zoom });
       } else {
-        globe.update({ phi: live.phi, theta: live.theta });
+        globe.update({ phi: live.phi, theta: live.theta, scale: live.zoom });
       }
     }
     positionFlags();
@@ -330,11 +372,25 @@ export function createFlagGlobe(container, options = {}) {
   }
 
   // --- Bendera ---
+  // Lebar bendera membesar mengikuti zoom, agar tetap proporsional
+  // dengan globe dan mudah diklik saat diperbesar.
+  function flagSize() {
+    const w = Math.max(12, Math.round(live.size * 0.045 * live.zoom));
+    return { width: w, height: Math.round((w * 2) / 3) };
+  }
+  function updateFlagSizes() {
+    const { width, height } = flagSize();
+    for (const el of flagEls) {
+      const inner = el.firstChild;
+      if (!inner) continue;
+      inner.style.width = `${width}px`;
+      inner.style.height = `${height}px`;
+    }
+  }
   function rebuildFlags() {
     flagsLayer.replaceChildren();
     flagEls.length = 0;
-    const diameter = live.size;
-    const flagWidth = Math.max(12, Math.round(diameter * 0.045));
+    const { width: flagWidth, height: flagHeight } = flagSize();
     live.markers.forEach((marker) => {
       const el = document.createElement('div');
       el.className = 'globe-flag';
@@ -347,7 +403,7 @@ export function createFlagGlobe(container, options = {}) {
       const inner = document.createElement('div');
       inner.className = 'globe-flag-inner';
       inner.style.width = `${flagWidth}px`;
-      inner.style.height = `${Math.round((flagWidth * 2) / 3)}px`;
+      inner.style.height = `${flagHeight}px`;
       if (marker.flagPng) {
         const img = document.createElement('img');
         img.src = marker.flagPng;
@@ -383,12 +439,20 @@ export function createFlagGlobe(container, options = {}) {
     });
     container.setAttribute(
       'aria-label',
-      `Globe dengan bendera ${live.markers.length} negara. Seret atau pakai tombol panah untuk memutar.`,
+      `Globe dengan bendera ${live.markers.length} negara. Seret atau pakai tombol panah untuk memutar. Gulir atau tombol + / - untuk zoom.`,
     );
     kick();
   }
 
-  // --- Interaksi: seret + keyboard ---
+  // --- Interaksi: seret + keyboard + zoom ---
+  // Gulir di atas globe = zoom (bukan scroll halaman), supaya bendera
+  // yang bertumpuk bisa dipisah dan dilihat.
+  container.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = Math.exp(-e.deltaY * 0.0015);
+    setZoom(live.zoom * factor);
+  }, { passive: false });
+
   canvasHost.addEventListener('pointerdown', (e) => {
     if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
     live.dragging = true;
@@ -437,6 +501,12 @@ export function createFlagGlobe(container, options = {}) {
       live.targetPhi = null;
       live.velocity = KEY_STEP;
       kick();
+    } else if (e.key === '+' || e.key === '=') {
+      setZoom(live.zoom + ZOOM_BUTTON_STEP);
+    } else if (e.key === '-' || e.key === '_') {
+      setZoom(live.zoom - ZOOM_BUTTON_STEP);
+    } else if (e.key === '0') {
+      setZoom(1);
     } else {
       return;
     }
@@ -468,6 +538,13 @@ export function createFlagGlobe(container, options = {}) {
       }
       live.markers = placed;
       rebuildFlags();
+    },
+    // Zoom globe (1x-3x). Bendera ikut membesar & terpisah.
+    setZoom(z) {
+      return setZoom(z);
+    },
+    getZoom() {
+      return live.zoom;
     },
     // Putar globe hingga satu titik menghadap penonton.
     rotateTo(location) {
