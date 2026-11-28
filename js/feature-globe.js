@@ -19,7 +19,9 @@
 //     -> { setMarkers(markers), rotateTo([lat, lng]), setZoom(z), getZoom(), destroy() }
 // - Zoom (wheel / tombol +,- / keyboard +,-,0): skala cobe (update scale)
 //   + proyeksi bendera ikut membesar, jadi bendera yang bertumpuk
-//   terpisah dan bisa dilihat. Zoom 1x-3x, berpusat di tengah globe.
+//   terpisah dan bisa dilihat. Zoom 1x-4x, berpusat di tengah globe.
+//   Ukuran bendera SENGAJA TETAP saat zoom (seperti pin di peta) supaya
+//   zoom benar-benar memisahkan bendera yang menumpuk.
 //   markers: [{ code, detailKey, name, capital, population, region,
 //               subregion, flagPng, location: [lat, lng] }]
 
@@ -33,7 +35,7 @@ const TEXTURE_RETRY_MS = [150, 600, 1500];
 const DEFAULT_THETA = 0.3;
 const DEFAULT_ALTITUDE = 0.125;
 const ZOOM_MIN = 1;
-const ZOOM_MAX = 3;
+const ZOOM_MAX = 4;
 const ZOOM_BUTTON_STEP = 0.5;
 
 function clamp01(value) {
@@ -372,10 +374,14 @@ export function createFlagGlobe(container, options = {}) {
   }
 
   // --- Bendera ---
-  // Lebar bendera membesar mengikuti zoom, agar tetap proporsional
-  // dengan globe dan mudah diklik saat diperbesar.
+  // Lebar bendera SENGAJA TETAP (tidak ikut zoom), seperti pin di peta.
+  // Bila bendera ikut membesar secepat globe, jarak antar bendera memang
+  // membesar tapi benderanya juga membesar dengan laju yang sama, jadi
+  // bendera yang menumpuk (mis. Afrika Barat) tetap menumpuk meski sudah
+  // di-zoom. Dengan ukuran tetap, zoom memperbesar jarak antar bendera
+  // sementara benderanya tetap, sehingga yang menumpuk akhirnya terpisah.
   function flagSize() {
-    const w = Math.max(12, Math.round(live.size * 0.045 * live.zoom));
+    const w = Math.max(12, Math.round(live.size * 0.04));
     return { width: w, height: Math.round((w * 2) / 3) };
   }
   function updateFlagSizes() {
@@ -539,7 +545,7 @@ export function createFlagGlobe(container, options = {}) {
       live.markers = placed;
       rebuildFlags();
     },
-    // Zoom globe (1x-3x). Bendera ikut membesar & terpisah.
+    // Zoom globe (1x-4x). Bendera tetap ukurannya & terpisah.
     setZoom(z) {
       return setZoom(z);
     },
