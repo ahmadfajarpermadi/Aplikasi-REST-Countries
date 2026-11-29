@@ -23,7 +23,14 @@ import {
   SORT_OPTIONS,
 } from '../js/feature-filter.js';
 import { detailHtml } from '../js/feature-detail.js';
-import { loadFavorites, statsHtml, toggleFavorite } from '../js/feature-favorites.js';
+import {
+  loadFavorites,
+  saveFavorites,
+  statsHtml,
+  toggleFavorite,
+} from '../js/feature-favorites.js';
+import { coordinatesFor, COUNTRY_COORDINATES } from '../js/country-coordinates.js';
+import { centroid, phiForLocation } from '../js/feature-globe.js';
 
 const fixture = JSON.parse(
   readFileSync(new URL('./fixtures/countries.json', import.meta.url), 'utf-8'),
@@ -78,6 +85,12 @@ test('buildListUrl memuat q, region, limit, offset', () => {
   assert.match(url, /response_fields=/);
 });
 
+test('buildListUrl memuat subregion (untuk filter Asia Tenggara dkk.)', () => {
+  const url = buildListUrl({ region: 'Asia', subregion: 'South-Eastern Asia', limit: 25, offset: 0 });
+  assert.match(url, /region=Asia/);
+  assert.match(url, /subregion=South-Eastern\+Asia/); // URLSearchParams mengode spasi jadi '+'
+});
+
 test('buildDetailUrl kode alpha-3 vs nama', () => {
   assert.match(buildDetailUrl('IDN'), /codes\.alpha_3\/IDN/);
   assert.match(buildDetailUrl('Indonesia'), /names\.common\/Indonesia/);
@@ -114,12 +127,42 @@ test('computeStats: total, dimuat, favorit', () => {
   assert.equal(s.mostPopulous.name, 'Algeria');
 });
 
-// --- Stub fitur lain yang masih dikerjakan tim ---
-test('stub Fitur 1, 3, 4 mengembalikan penanda TODO', () => {
+// --- Status fitur: Fitur 1 masih TODO, Fitur 3 & 4 sudah jadi ---
+test('stub Fitur 1 masih mengembalikan penanda TODO', () => {
   assert.match(listHtml([], new Set()), /TODO Fitur 1/);
   assert.equal(paginationHtml({}, 0, 25), '');
-  assert.match(detailHtml({}, false), /TODO Fitur 3/);
-  assert.match(statsHtml({}, false), /TODO Fitur 4/);
+});
+
+test('Fitur 3: detailHtml merender halaman detail (bukan TODO)', () => {
+  const html = detailHtml(
+    {
+      name: 'Indonesia',
+      officialName: 'Republik Indonesia',
+      alpha2: 'ID',
+      alpha3: 'IDN',
+      detailKey: 'IDN',
+      capital: 'Jakarta',
+      capitals: ['Jakarta'],
+      population: 290125073,
+      areaKm: 1904569,
+      region: 'Asia',
+      subregion: 'South-Eastern Asia',
+      languages: [{ name: 'Bahasa Indonesia', nativeName: 'Bahasa Indonesia' }],
+      currencies: [{ code: 'IDR', name: 'Rupiah', symbol: 'Rp' }],
+      borders: ['MYS'],
+      timezones: ['UTC+07:00'],
+      continents: ['Asia'],
+      callingCodes: ['+62'],
+      flagPng: '',
+      emoji: '🇮🇩',
+    },
+    false,
+  );
+  assert.match(html, /Indonesia/);
+  assert.match(html, /Jakarta/);
+  assert.match(html, /290\.125\.073/);
+  assert.match(html, /Tambah ke Favorit/);
+  assert.doesNotMatch(html, /TODO Fitur 3/);
 });
 
 // --- Fitur 2: Filter Region & Sorting (Johannes Rivano) ---
@@ -184,10 +227,65 @@ test('Fitur 2: applyFilterAndSort memfilter dan mengurutkan secara berurutan', (
   assert.equal(resPop[1].name, 'Vietnam');
 });
 
-test('stub Fitur 4: favorit awal kosong', () => {
+// --- Fitur 4: Favorit + Statistik (Ahmad Fajar Permadi) ---
+test('Fitur 4: loadFavorites awal kosong (tanpa localStorage di Node)', () => {
   const fav = loadFavorites();
+  assert.ok(fav instanceof Set);
   assert.equal(fav.size, 0);
-  assert.equal(toggleFavorite(fav, 'IDN').size, 0);
+});
+
+test('Fitur 4: toggleFavorite menambah lalu menghapus, tanpa mengubah Set asal', () => {
+  const fav = new Set(['IDN']);
+  const added = toggleFavorite(fav, 'JPN');
+  assert.equal(added.size, 2);
+  assert.ok(added.has('IDN') && added.has('JPN'));
+  assert.equal(fav.size, 1); // Set asal tidak berubah
+  const removed = toggleFavorite(added, 'IDN');
+  assert.equal(removed.size, 1);
+  assert.ok(!removed.has('IDN') && removed.has('JPN'));
+  assert.equal(toggleFavorite(fav, '').size, 1); // kunci kosong diabaikan
+});
+
+test('Fitur 4: saveFavorites tidak throw tanpa localStorage (Node)', () => {
+  assert.doesNotThrow(() => saveFavorites(new Set(['IDN', 'JPN'])));
+});
+
+test('Fitur 4: statsHtml merender total, ditampilkan, favorit, terpadat', () => {
+  const { countries, meta } = parseListResponse(fixture.list_response);
+  const stats = computeStats(meta, countries, new Set(['IDN', 'JPN']));
+  const html = statsHtml(stats, false);
+  assert.match(html, /Total negara: <strong>254<\/strong>/);
+  assert.match(html, /Ditampilkan: <strong>9<\/strong>/);
+  assert.match(html, /Favorit: <strong>2<\/strong>/);
+  assert.match(html, /Terpadat: <strong>Algeria/);
+  assert.doesNotMatch(html, /TODO Fitur 4/);
+  const demoHtml = statsHtml(stats, true);
+  assert.match(demoHtml, /Mode Demo/);
+});
+
+// --- Globe: koordinat + matematika proyeksi ---
+test('Globe: coordinatesFor mengembalikan koordinat & null untuk kode tak dikenal', () => {
+  assert.deepEqual(coordinatesFor('ID'), [-6.2088, 106.8456]);
+  assert.deepEqual(coordinatesFor('id'), [-6.2088, 106.8456]);
+  assert.equal(coordinatesFor('XX'), null);
+  assert.equal(coordinatesFor(''), null);
+  assert.equal(Object.keys(COUNTRY_COORDINATES).length, 250);
+});
+
+test('Globe: centroid dua negara berada di antara keduanya', () => {
+  const c = centroid([
+    [-6.2088, 106.8456],
+    [3.139, 101.6869],
+  ]);
+  assert.ok(c[0] > -6.21 && c[0] < 3.14);
+  assert.ok(c[1] > 101.68 && c[1] < 106.85);
+  assert.equal(centroid([]), null);
+});
+
+test('Globe: phiForLocation memusatkan titik di tengah (sisi depan)', () => {
+  const phi = phiForLocation([-6.2088, 106.8456]);
+  assert.ok(Number.isFinite(phi));
+  assert.ok(phi >= 0 && phi <= Math.PI * 2);
 });
 
 console.log(`\nHasil: ${passed} lolos`);

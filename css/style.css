@@ -9,12 +9,33 @@ body {
 }
 a { color: #0b5fff; }
 .site-header, .site-footer { text-align: center; padding: 1.5rem 1rem; }
+.site-header { padding: 1rem 1rem 0.25rem; }
+/* Navigasi sebagai Tabs shadcn (varian default, ukuran md) — diadaptasi ke
+   CSS polos karena proyek ini vanilla (bukan React/shadcn/Tailwind):
+   wadah abu-abu muda + padding, tab aktif = pil putih + bayangan halus,
+   tab nonaktif = teks abu-abu. */
+.site-nav {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: #f1f5f9; padding: 4px; border-radius: 8px;
+}
+.site-nav-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 6px 12px; border-radius: 6px;
+  font-size: 0.875rem; font-weight: 500; color: #64748b; text-decoration: none;
+  white-space: nowrap; transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+.site-nav-link:hover { color: #0f172a; }
+.site-nav-link.is-active {
+  background: #fff; color: #0f172a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
 .site-header h1 { margin: 0 0 0.25rem; font-size: 1.9rem; }
 .site-header p { margin: 0; color: #55606e; }
 .site-footer { color: #7a8593; font-size: 0.85rem; }
 .container { max-width: 1024px; margin: 0 auto; padding: 0 1rem 2rem; }
 
 .status { min-height: 1.5em; margin: 0 0 0.75rem; color: #55606e; }
+.status:empty { display: none; }
 .status--error { color: #b3261e; font-weight: 600; }
 
 .toolbar {
@@ -46,7 +67,7 @@ a { color: #0b5fff; }
 }
 .card {
   background: #fff; border: 1px solid #dde3e9; border-radius: 8px;
-  padding: 0.9rem;
+  padding: 0.9rem; position: relative;
 }
 .card-link { text-decoration: none; color: inherit; }
 .card-link h3 { margin: 0.6rem 0 0.3rem; font-size: 1.05rem; }
@@ -193,13 +214,13 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.75rem 1rem;
-  background: #ffffff;
-  padding: 0.85rem 1.1rem;
-  border: 1px solid #dde3e9;
-  border-radius: 8px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  margin-bottom: 1.25rem;
+  justify-content: center;
+  gap: 0.5rem 0.75rem;
+  background: transparent;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  margin-bottom: 0;
 }
 
 .filter-group {
@@ -212,9 +233,9 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.92rem;
-  font-weight: 600;
-  color: #3b4654;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #64748b;
   white-space: nowrap;
 }
 
@@ -223,48 +244,47 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
 }
 
 .filter-select {
-  padding: 0.5rem 0.8rem;
-  font-size: 0.92rem;
+  padding: 0.35rem 0.55rem;
+  font-size: 0.88rem;
   font-family: inherit;
-  color: #1c2430;
-  background-color: #f8fafb;
-  border: 1px solid #c3ccd6;
+  color: #0f172a;
+  background-color: #fff;
+  border: 1px solid #e2e8f0;
   border-radius: 6px;
   cursor: pointer;
   outline: none;
-  transition: all 0.15s ease-in-out;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
 }
 
 .filter-select:hover {
-  background-color: #ffffff;
-  border-color: #0b5fff;
+  border-color: #94a3b8;
 }
 
 .filter-select:focus {
-  background-color: #ffffff;
   border-color: #0b5fff;
-  box-shadow: 0 0 0 3px rgba(11, 95, 255, 0.18);
+  box-shadow: 0 0 0 2px rgba(11, 95, 255, 0.15);
 }
 
 .filter-reset-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.45rem 0.85rem;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #c92a2a;
-  background: #fff5f5;
-  border: 1px solid #ffc9c9;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: #64748b;
+  background: transparent;
+  border: 1px solid #e2e8f0;
   border-radius: 6px;
   cursor: pointer;
-  margin-left: auto;
+  margin-left: 0;
   transition: all 0.15s ease-in-out;
 }
 
 .filter-reset-btn:hover {
-  background: #ffe3e3;
-  border-color: #fa5252;
+  background: #f8fafc;
+  color: #0f172a;
+  border-color: #cbd5e1;
 }
 
 .filter-info-badge {
@@ -303,4 +323,98 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
     justify-content: center;
   }
 }
+/* ==========================================================================
+   Fitur 4: tombol favorit di kartu (Ahmad Fajar Permadi)
+   ========================================================================== */
+.card-fav-btn {
+  position: absolute; top: 0.55rem; right: 0.55rem; z-index: 3;
+  padding: 0.25rem 0.6rem; font-size: 0.85rem; font-family: inherit;
+  border: 1px solid #c3ccd6; border-radius: 20px; background: rgba(255,255,255,0.92);
+  cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+}
+.card-fav-btn:hover { border-color: #d9a400; }
+.card-fav-btn.is-fav { background: #fff7d6; border-color: #d9a400; }
 
+/* ==========================================================================
+   Globe interaktif (halaman utama) — adaptasi vanilla FlagGlobe
+   ========================================================================== */
+.globe-section {
+  position: relative; margin: 0.5rem auto 1.25rem; max-width: 720px;
+  text-align: center;
+}
+.globe {
+  position: relative; width: min(680px, 100%); aspect-ratio: 1 / 1;
+  margin: 0 auto; outline: none;
+}
+/* overflow hidden: saat globe di-zoom, bagian yang keluar viewport terpotong. */
+.globe-root { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.globe-canvas-host {
+  position: absolute; inset: 0; cursor: grab; opacity: 0;
+  transition: opacity 0.7s ease;
+}
+.globe-canvas-host.is-ready { opacity: 1; }
+.globe-canvas-host:active { cursor: grabbing; }
+.globe-flags { position: absolute; inset: 0; pointer-events: none; }
+.globe-flag {
+  position: absolute; opacity: 0; will-change: transform;
+  pointer-events: auto; cursor: pointer; outline: none;
+}
+.globe-flag:focus-visible .globe-flag-inner {
+  outline: 2px solid #0b5fff; outline-offset: 2px;
+}
+.globe-flag-inner {
+  overflow: hidden; border-radius: 2px; background: #eef1f4;
+  line-height: 0; box-shadow: 0 1px 3px rgba(0,0,0,0.35);
+}
+.globe-flag-inner img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.globe-flag-code {
+  display: flex; height: 100%; align-items: center; justify-content: center;
+  font-size: 8px; font-weight: 600; color: #55606e;
+}
+.globe-fallback[hidden] {
+  display: none;
+}
+.globe-fallback {
+  position: absolute; inset: 10%; border: 1px solid #dde3e9; border-radius: 50%;
+  background: rgba(0,0,0,0.04); display: flex; align-items: center;
+  justify-content: center; padding: 1rem; color: #55606e; font-size: 0.9rem;
+}
+.globe-card {
+  position: absolute; z-index: 10; width: 220px; text-align: left;
+  background: #fff; border: 1px solid #dde3e9; border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18); padding: 0.7rem 0.85rem;
+  pointer-events: none;
+}
+.globe-card-head { display: flex; align-items: center; gap: 0.5rem; }
+.globe-card-flag { width: 34px; height: 23px; object-fit: cover; border: 1px solid #dde3e9; border-radius: 3px; }
+.globe-card-fav { margin-left: auto; color: #d9a400; font-size: 1.05rem; }
+.globe-card-meta { margin: 0.3rem 0 0; font-size: 0.88rem; color: #55606e; }
+.globe-card-hint { margin: 0.45rem 0 0; font-size: 0.8rem; color: #7a8593; font-style: italic; }
+/* Slot filter: bar ramping di atas globe (bukan panel menutupi globe).
+   Slot daftar memakai gaya yang sama supaya konsisten. */
+.globe-filter-slot, #list-filter-slot { margin: 0 auto 0.75rem; }
+.globe-filter-slot:empty, #list-filter-slot:empty { display: none; }
+.filter-bar--sub { margin-top: 0.5rem; }
+
+/* Kontrol zoom globe (gulir / tombol / keyboard + - 0). */
+.globe-zoom {
+  position: absolute; right: 0.75rem; bottom: 0.75rem; z-index: 6;
+  display: flex; align-items: center; gap: 0.15rem;
+  background: rgba(255,255,255,0.95); border: 1px solid #dde3e9; border-radius: 20px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.15); padding: 0.2rem;
+}
+.globe-zoom-btn {
+  width: 2rem; height: 2rem; border: none; border-radius: 50%;
+  background: transparent; font-size: 1.1rem; font-weight: 700; cursor: pointer; color: #1c2430;
+}
+.globe-zoom-btn:hover:not(:disabled) { background: #eef1f4; }
+.globe-zoom-btn:disabled { opacity: 0.35; cursor: default; }
+.globe-zoom-label {
+  min-width: 3rem; text-align: center; font-size: 0.85rem; font-weight: 600;
+  border: none; background: transparent; cursor: pointer; color: #1c2430; padding: 0.2rem 0.1rem;
+}
+.globe-zoom-label:hover { color: #0b5fff; }
+
+@media (max-width: 560px) {
+  .globe-card { width: 190px; }
+}

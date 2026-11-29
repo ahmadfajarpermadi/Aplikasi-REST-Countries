@@ -8,12 +8,33 @@
 </head>
 <body>
 <header class="site-header">
-  <h1>🌍 Jelajah Negara</h1>
-  <p>REST Client sederhana memakai <a href="https://restcountries.com/">REST Countries API v5</a> — 254 negara, lengkap dengan ibu kota, bahasa, dan mata uang.</p>
+  <nav class="site-nav" aria-label="Navigasi utama">
+    <a href="#/" id="nav-globe" class="site-nav-link">🌍 Globe</a>
+    <a href="#/daftar" id="nav-list" class="site-nav-link">🗂️ Daftar Negara</a>
+  </nav>
 </header>
 <main class="container">
   <p id="status" class="status" role="status"></p>
-  <div id="view"></div>
+
+  <!-- BERANDA: hanya globe (bersih). Filter & sorting tampil sebagai bar
+       ramping di atas globe, bukan panel menutupi globe. -->
+  <section id="globe-section" class="globe-section" aria-label="Globe negara">
+    <div id="globe-filter-slot" class="globe-filter-slot" aria-label="Filter dan pengurutan di globe"></div>
+    <div id="globe" class="globe"></div>
+    <div id="globe-card" class="globe-card" hidden></div>
+  </section>
+
+  <!-- DAFTAR: kartu negara + filter & sorting + statistik + paginasi. -->
+  <section id="list-section" hidden aria-label="Daftar negara">
+    <p><a href="#/" class="back">← Kembali ke Globe</a></p>
+    <div id="list-filter-slot"></div>
+    <div id="list-view"></div>
+  </section>
+
+  <!-- DETAIL: halaman sendiri (globe & daftar disembunyikan). -->
+  <section id="detail-section" hidden aria-label="Detail negara">
+    <div id="detail-view"></div>
+  </section>
 </main>
 <footer class="site-footer">
   <p>Data: REST Countries API v5 · Bendera: Flag CDN restcountries.com · Tugas Git Workflow &amp; GitHub Projects</p>

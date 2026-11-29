@@ -103,10 +103,11 @@ export function parseDetailResponse(json) {
 }
 
 // --- URL ---------------------------------------------------------------
-export function buildListUrl({ q = '', region = '', limit = PAGE_SIZE, offset = 0 } = {}) {
+export function buildListUrl({ q = '', region = '', subregion = '', limit = PAGE_SIZE, offset = 0 } = {}) {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
   if (region) params.set('region', region);
+  if (subregion) params.set('subregion', subregion);
   params.set('limit', String(limit));
   params.set('offset', String(offset));
   params.set('response_fields', LIST_FIELDS);
@@ -151,6 +152,30 @@ export async function fetchCountryDetail(key) {
   return parseDetailResponse(await fetchJson(buildDetailUrl(key)));
 }
 
+// --- Daftar lengkap (untuk globe + tampilan favorit + subregion) ---------
+// Mengambil seluruh katalog negara dalam beberapa halaman (limit maks 100
+// per permintaan di paket gratis), lalu menyimpannya di cache memori agar
+// tidak mengulang permintaan saat region berubah. Di mode demo, ini
+// mengembalikan seluruh isi fixture lokal (10 negara).
+let allCountriesCache = null;
+
+export async function fetchAllCountries() {
+  if (allCountriesCache) return allCountriesCache;
+  const all = [];
+  let offset = 0;
+  let more = true;
+  while (more) {
+    const res = await fetchCountryList({ limit: 100, offset });
+    all.push(...(res.countries || []));
+    more = !!(res.meta && res.meta.more);
+    offset += res.countries ? res.countries.length : 0;
+    // Pengaman: jangan berputar tanpa henti bila API berperilaku aneh.
+    if (all.length > 1000) break;
+  }
+  allCountriesCache = all;
+  return all;
+}
+
 // --- Mode demo (fixture lokal, tanpa key) --------------------------------
 let fixtureCache = null;
 
@@ -167,7 +192,7 @@ async function loadFixture() {
   return all;
 }
 
-export async function fetchDemoList({ q = '', region = '', limit = PAGE_SIZE, offset = 0 } = {}) {
+export async function fetchDemoList({ q = '', region = '', subregion = '', limit = PAGE_SIZE, offset = 0 } = {}) {
   let all = await loadFixture();
   if (q) {
     const needle = q.toLowerCase();
@@ -178,6 +203,7 @@ export async function fetchDemoList({ q = '', region = '', limit = PAGE_SIZE, of
     );
   }
   if (region) all = all.filter((c) => c.region === region);
+  if (subregion) all = all.filter((c) => c.subregion === subregion);
   const total = all.length;
   const page = all.slice(offset, offset + limit);
   return {
