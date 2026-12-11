@@ -1,12 +1,13 @@
 // Bootstrap aplikasi: Jelajah Negara — REST Client
 // Mengintegrasikan Fitur 2 (Filter Region & Sorting), Fitur 3 (Halaman
-// Detail), Fitur 4 (Favorit + Statistik) dan Globe interaktif (halaman utama).
+// Detail), Fitur 4 (Favorit + Statistik), Globe interaktif, Explorer, dan Bandingkan 2 Negara.
 //
-// Tampilan memakai 3 view (routing hash):
-//   #/            -> Beranda: HANYA globe (bersih). Filter & sorting tampil
-//                    sebagai panel mengambang di atas globe.
-//   #/daftar      -> Daftar negara: kartu + filter & sorting + statistik.
-//   #/detail/KEY  -> Detail negara: halaman sendiri (globe & daftar disembunyikan).
+// Tampilan memakai routing hash:
+//   #/            -> Beranda: HANYA globe (bersih).
+//   #/daftar      -> Daftar negara: kartu + filter & sorting + statistik + tombol bandingkan.
+//   #/jelajah     -> Explorer negara.
+//   #/detail/KEY  -> Detail negara: halaman sendiri.
+//   #/bandingkan  -> Perbandingan 2 negara berdampingan.
 import {
   fetchCountryList,
   fetchCountryDetail,
@@ -18,6 +19,7 @@ import { filterBarHtml, filterCountriesByRegion, sortCountries } from './feature
 import { detailHtml } from './feature-detail.js';
 import { loadFavorites, saveFavorites, toggleFavorite, statsHtml } from './feature-favorites.js';
 import { createFlagGlobe, centroid } from './feature-globe.js';
+import { compareHtml } from './feature-compare.js';
 import { REGION_CENTERS } from './country-coordinates.js';
 import { explorerHtml, bindExplorer } from './feature-explorer.js';
 import { flagImageUrl, formatNumber, escapeHtml, computeStats } from './utils.js';
@@ -39,9 +41,13 @@ const navList = document.getElementById('nav-list');
 const navExplorer = document.getElementById('nav-explorer');
 
 const state = {
-  viewMode: 'globe', // 'globe' | 'list' | 'explorer' | 'detail'
+  viewMode: 'globe', // 'globe' | 'list' | 'explorer' | 'detail' | 'compare'
   previousView: 'list', // view asal sebelum masuk detail (untuk tombol kembali)
   selectedCountry: null,
+  compareKeyA: '',
+  compareKeyB: '',
+  compareCountryA: null,
+  compareCountryB: null,
   region: '',
   subregion: '',
   sort: 'nama-az',
@@ -54,8 +60,6 @@ const state = {
   favOnly: false,
 };
 
-// Daftar lengkap (untuk globe, subregion, dan tampilan favorit saja).
-// Diambil sekali lalu di-cache di api.js; null sampai berhasil dimuat.
 let allCountries = null;
 let allCountriesError = '';
 let globe = null;
@@ -77,14 +81,11 @@ function setupNoticeHtml() {
 }
 
 // --- View (routing hash) -------------------------------------------------
-// Satu-satunya tempat yang menampilkan/menyembunyikan ketiga view.
-// Filter & sorting dirender ke slot yang sesuai view aktif, supaya selalu
-// terlihat (di globe sebagai panel mengambang, di daftar sebagai bar biasa).
 function showView(view) {
   state.viewMode = view;
   if (globeSection) globeSection.hidden = view !== 'globe';
   if (listSection) listSection.hidden = view !== 'list';
-  if (detailSection) detailSection.hidden = view !== 'detail';
+  if (detailSection) detailSection.hidden = view !== 'detail' && view !== 'compare';
   if (explorerSection) explorerSection.hidden = view !== 'explorer';
   if (navGlobe) {
     navGlobe.classList.toggle('is-active', view === 'globe');
@@ -102,10 +103,13 @@ function showView(view) {
     else navExplorer.removeAttribute('aria-current');
   }
   if (view === 'list') {
-    // renderUI() ikut menempatkan filter ke slot daftar.
     if (state.countries.length > 0) renderUI();
     else loadData();
+  } else if (view === 'compare') {
+    renderFilterControls();
+    renderCompareUI();
   } else if (view === 'explorer') {
+    renderFilterControls();
     renderExplorer();
   } else {
     renderFilterControls();
@@ -119,6 +123,8 @@ function routeFromHash() {
     const key = decodeURIComponent(hash.replace('#/detail/', ''));
     if (key) loadDetail(key);
     else showView('globe');
+  } else if (hash === '#/bandingkan') {
+    openCompareView();
   } else if (hash === '#/daftar') {
     showView('list');
   } else if (hash === '#/jelajah') {
@@ -152,7 +158,6 @@ function populationScope() {
 }
 
 // --- Globe ---------------------------------------------------------------
-// Marker globe dari satu objek negara (hanya yang punya koordinat).
 function globeMarkerFor(c) {
   if (!c || !c.alpha2) return null;
   return {
@@ -164,11 +169,10 @@ function globeMarkerFor(c) {
     region: c.region || '',
     subregion: c.subregion || '',
     flagPng: flagImageUrl(c),
-    location: null, // diisi dari tabel koordinat di bawah
+    location: null,
   };
 }
 
-// Bangun marker globe dari daftar lengkap, disaring region/subregion aktif.
 async function refreshGlobeMarkers() {
   if (!globe || !allCountries) return;
   const { COUNTRY_COORDINATES } = await import('./country-coordinates.js');
@@ -185,7 +189,6 @@ async function refreshGlobeMarkers() {
     markers.push(m);
   }
   globe.setMarkers(markers);
-  // Highlight: putar globe hingga wilayah terpilih menghadap penonton.
   const target = state.subregion || state.region ? markerCentroid(markers) : null;
   if (target) globe.rotateTo(target);
 }
@@ -230,9 +233,6 @@ function showGlobeCard(marker, flagEl) {
     <p class="globe-card-hint">Klik bendera untuk melihat detail</p>
   `;
   globeCard.hidden = false;
-  // Posisikan card di dekat bendera (relatif terhadap section).
-  // getBoundingClientRect sudah memperhitungkan zoom (transform), jadi
-  // card tetap menempel di bendera meski globe diperbesar.
   const sectionRect = globeSection.getBoundingClientRect();
   const flagRect = flagEl.getBoundingClientRect();
   const cardWidth = globeCard.offsetWidth || 220;
@@ -253,8 +253,6 @@ function hideGlobeCard() {
   if (globeCard) globeCard.hidden = true;
 }
 
-// Muat daftar lengkap sekali (dipakai globe, subregion, favorit saja).
-// Gagal dimuat bukan fatal: globe tampil tanpa bendera, daftar tetap jalan.
 function loadAllCountries() {
   fetchAllCountries()
     .then((list) => {
@@ -262,6 +260,7 @@ function loadAllCountries() {
       allCountriesError = '';
       refreshGlobeMarkers();
       renderFilterControls();
+      if (state.viewMode === 'compare') renderCompareUI();
       if (state.viewMode === 'explorer') renderExplorer();
       if (state.viewMode === 'list') renderUI();
     })
@@ -273,9 +272,7 @@ function loadAllCountries() {
     });
 }
 
-// --- Filter & sorting (Fitur 2) — satu kontrol, dipindah antar view --------
-// Kontrol filter dirender ulang ke slot view aktif (bukan diduplikasi),
-// supaya tidak ada id ganda dan event tetap terpasang.
+// --- Filter & sorting (Fitur 2) ------------------------------------------
 function subregionsForRegion(region) {
   if (!region || !allCountries) return [];
   const set = new Set();
@@ -309,8 +306,7 @@ function subregionSelectHtml() {
 }
 
 function renderFilterControls() {
-  // Detail adalah halaman sendiri: tidak ada filter yang tampil.
-  if (state.viewMode === 'detail') {
+  if (state.viewMode === 'detail' || state.viewMode === 'compare' || state.viewMode === 'explorer') {
     if (globeFilterSlot) globeFilterSlot.innerHTML = '';
     if (listFilterSlot) listFilterSlot.innerHTML = '';
     return;
@@ -370,7 +366,81 @@ function attachFilterEvents() {
   }
 }
 
-// --- Kartu negara (Fitur 4: tombol favorit) ---
+// --- Bandingkan 2 Negara (Fitur Compare) ---------------------------------
+async function openCompareView() {
+  if (!allCountries) {
+    setStatus('Memuat daftar negara untuk perbandingan…');
+    try {
+      allCountries = await fetchAllCountries();
+      setStatus('');
+    } catch {
+      allCountries = state.countries;
+      setStatus('');
+    }
+  }
+  showView('compare');
+}
+
+async function selectCompareCountry(slot, key) {
+  if (slot === 'A') {
+    state.compareKeyA = key;
+    if (!key) {
+      state.compareCountryA = null;
+      renderCompareUI();
+      return;
+    }
+  } else {
+    state.compareKeyB = key;
+    if (!key) {
+      state.compareCountryB = null;
+      renderCompareUI();
+      return;
+    }
+  }
+
+  setStatus(`Memuat data detail (${key})…`);
+  try {
+    const detail = await fetchCountryDetail(key);
+    if (slot === 'A') state.compareCountryA = detail;
+    else state.compareCountryB = detail;
+    setStatus('');
+    renderCompareUI();
+  } catch (err) {
+    setStatus(`Gagal memuat data negara: ${err.message}`, true);
+  }
+}
+
+function renderCompareUI() {
+  if (!detailView) return;
+  const list = allCountries && allCountries.length > 0 ? allCountries : state.countries;
+  detailView.innerHTML = compareHtml(
+    list,
+    state.compareCountryA,
+    state.compareCountryB,
+    state.compareKeyA,
+    state.compareKeyB,
+  );
+
+  const backBtn = document.getElementById('compare-back-btn');
+  if (backBtn) {
+    backBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      window.location.hash = '#/daftar';
+    });
+  }
+
+  const selectA = document.getElementById('compare-select-a');
+  if (selectA) {
+    selectA.addEventListener('change', (e) => selectCompareCountry('A', e.target.value));
+  }
+
+  const selectB = document.getElementById('compare-select-b');
+  if (selectB) {
+    selectB.addEventListener('change', (e) => selectCompareCountry('B', e.target.value));
+  }
+}
+
+// --- Kartu negara (Fitur 4: tombol favorit) ------------------------------
 function countryCardHtml(c) {
   const flagSrc = flagImageUrl(c);
   const flagEl = flagSrc
@@ -448,16 +518,14 @@ function renderPaginationHtml(meta, offset, limit) {
   `;
 }
 
-// --- Detail (halaman sendiri) ---
+// --- Detail (halaman sendiri) --------------------------------------------
 function goToDetail(key) {
   if (!key) return;
-  // Ingat view asal supaya tombol kembali pulang ke tempat semula.
   if (state.viewMode !== 'detail') state.previousView = state.viewMode;
   window.location.hash = `#/detail/${encodeURIComponent(key)}`;
 }
 
 async function loadDetail(key) {
-  // Sudah menampilkan detail yang sama: jangan fetch ulang.
   if (
     state.viewMode === 'detail' &&
     state.selectedCountry &&
@@ -487,8 +555,6 @@ function renderDetailUI() {
 
   const backBtn = document.getElementById('detail-back-btn');
   if (backBtn) {
-    // Label tombol mengikuti view asal (teks di modul detail selalu
-    // "Kembali ke Daftar Negara", padahal bisa saja kembali ke Globe).
     backBtn.textContent = state.previousView === 'globe'
       ? '← Kembali ke Globe'
       : '← Kembali ke Daftar Negara';
@@ -499,7 +565,6 @@ function renderDetailUI() {
     });
   }
 
-  // Tombol favorit di halaman detail (Fitur 4).
   const favBtn = document.getElementById('detail-fav-btn');
   if (favBtn && state.selectedCountry) {
     favBtn.addEventListener('click', () => {
@@ -521,7 +586,7 @@ function renderDetailUI() {
   });
 }
 
-// --- Daftar negara ---
+// --- Daftar negara -------------------------------------------------------
 function renderUI() {
   if (!listView) return;
   const sorted = sortCountries(state.countries, state.sort);
@@ -552,10 +617,15 @@ function renderUI() {
     : `<p class="empty">${state.favOnly ? 'Belum ada negara favorit. Tambahkan favorit lewat tombol ☆ di kartu atau halaman detail.' : 'Tidak ada negara yang ditemukan untuk filter ini.'}</p>`;
 
   listView.innerHTML = `
-    <label class="fav-only">
-      <input type="checkbox" id="fav-only" ${state.favOnly ? 'checked' : ''}>
-      Tampilkan favorit saja
-    </label>
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
+      <label class="fav-only">
+        <input type="checkbox" id="fav-only" ${state.favOnly ? 'checked' : ''}>
+        Tampilkan favorit saja
+      </label>
+      <a href="#/bandingkan" id="open-compare-btn" class="fav-btn" style="margin: 0; text-decoration: none; color: inherit; font-weight: 600;">
+        ⚖️ Bandingkan 2 Negara
+      </a>
+    </div>
     ${statsBar}
     ${infoBadge}
     ${cardsHtml}
@@ -577,7 +647,6 @@ function attachListEvents() {
     });
   }
 
-  // Klik kartu negara untuk membuka halaman detail (Fitur 3)
   listView.querySelectorAll('.card-link').forEach((link) => {
     link.addEventListener('click', (e) => {
       e.preventDefault();
@@ -586,7 +655,6 @@ function attachListEvents() {
     });
   });
 
-  // Event listener tombol-tombol pagination
   const paginationControls = listView.querySelector('.pagination-controls');
   if (paginationControls) {
     paginationControls.addEventListener('click', (e) => {
@@ -605,8 +673,6 @@ function attachListEvents() {
   }
 }
 
-// Toggle favorit dari tombol di kartu (delegasi sekali, di luar renderUI
-// agar tidak terpasang berulang tiap render).
 if (listView) {
   listView.addEventListener('click', (e) => {
     const btn = e.target.closest('.card-fav-btn');
@@ -621,7 +687,6 @@ if (listView) {
     btn.setAttribute('aria-pressed', String(nowFav));
     btn.title = nowFav ? 'Hapus dari favorit' : 'Tambah ke favorit';
     btn.textContent = nowFav ? '★ Favorit' : '☆ Favorit';
-    // Perbarui angka favorit di bilah statistik tanpa render ulang penuh.
     const statsBar = listView.querySelector('.stats');
     if (statsBar) {
       const stats = computeStats(state.meta, state.countries, state.favorites, populationScope());
@@ -630,8 +695,6 @@ if (listView) {
   });
 }
 
-// Status (loading/error). Di view globe disembunyikan supaya beranda tetap
-// bersih; error tetap ditampilkan karena penting.
 function setStatus(text, isError = false) {
   if (!statusEl) return;
   if (!text) {
@@ -648,8 +711,6 @@ async function loadData() {
   setStatus('Memuat data negara…');
   try {
     if (state.favOnly) {
-      // Favorit saja: ambil dari daftar lengkap (cache), saring region /
-      // subregion di sisi klien, lalu paginasi di sisi klien.
       const all = await fetchAllCountries();
       let list = [...all].filter((c) => state.favorites.has(c.detailKey));
       if (state.region) list = filterCountriesByRegion(list, state.region);
@@ -684,7 +745,5 @@ if (!hasRealKey() && !isDemoMode()) {
   initGlobe();
   loadAllCountries();
   routeFromHash();
-  // Di beranda (globe), daftar dimuat di awal supaya siap saat pengguna
-  // pindah ke view daftar. Di view daftar, showView sudah memanggilnya.
   if (state.viewMode === 'globe') loadData();
 }
