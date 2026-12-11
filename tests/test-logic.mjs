@@ -127,10 +127,16 @@ test('computeStats: total, dimuat, favorit', () => {
   assert.equal(s.mostPopulous.name, 'Algeria');
 });
 
-// --- Status fitur: Fitur 1 masih TODO, Fitur 3 & 4 sudah jadi ---
-test('stub Fitur 1 masih mengembalikan penanda TODO', () => {
-  assert.match(listHtml([], new Set()), /TODO Fitur 1/);
-  assert.equal(paginationHtml({}, 0, 25), '');
+// --- Fitur 1: Daftar, pencarian & pagination sudah jadi ---
+// (Dulu test ini menegaskan penanda TODO; Fitur 1 kini terimplementasi di
+// js/feature-list.js, jadi test diperbarui. Test lanjutan Fitur 1 ada di
+// tests/test-tugas-besar.mjs.)
+test('Fitur 1: listHtml merender daftar negara (bukan TODO)', () => {
+  const { countries } = parseListResponse(fixture.list_response);
+  const html = listHtml(countries, new Set());
+  assert.doesNotMatch(html, /TODO Fitur 1/);
+  assert.match(html, /Afghanistan/);
+  assert.match(html, /Cari negara/);
 });
 
 test('Fitur 3: detailHtml merender halaman detail (bukan TODO)', () => {
