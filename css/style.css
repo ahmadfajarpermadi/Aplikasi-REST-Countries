@@ -207,6 +207,42 @@ table.facts tr:last-child th, table.facts tr:last-child td { border-bottom: none
   table.facts th { width: 120px; }
 }
 
+/* Language and currency explorer */
+.explorer-heading { padding: 2rem 0 1.25rem; text-align: center; }
+.explorer-heading h1 { max-width: 680px; margin: 0 auto .5rem; font-size: clamp(1.65rem, 4vw, 2.35rem); letter-spacing: -.035em; line-height: 1.2; }
+.explorer-heading > p:last-child { margin: 0; color: #64748b; }
+.explorer-eyebrow { margin: 0 0 .45rem; color: #0b5fff; font-size: .72rem; font-weight: 750; letter-spacing: .13em; }
+.explorer-tabs { display: flex; width: fit-content; margin: 0 auto 1.25rem; padding: 4px; gap: 3px; border: 1px solid #e2e8f0; border-radius: 9px; background: #f1f5f9; }
+.explorer-tab { padding: .55rem 1rem; border: 0; border-radius: 6px; background: transparent; color: #64748b; font: inherit; font-weight: 600; cursor: pointer; }
+.explorer-tab.is-active { color: #0f172a; background: #fff; box-shadow: 0 1px 3px #0f172a1a; }
+.explorer-search { position: relative; max-width: 620px; margin: 0 auto 1.8rem; }
+.explorer-search > label { display: block; margin-bottom: .4rem; font-size: .87rem; font-weight: 650; }
+.explorer-input-wrap { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: 0 .8rem; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; transition: border-color .16s, box-shadow .16s; }
+.explorer-input-wrap:focus-within { border-color: #0b5fff; box-shadow: 0 0 0 3px #0b5fff1a; }
+.explorer-input-wrap > span { color: #64748b; font-size: 1.4rem; }
+.explorer-input-wrap input { flex: 1; min-width: 0; padding: .7rem 0; border: 0; outline: 0; background: transparent; font: inherit; }
+.explorer-input-wrap button { border: 0; background: transparent; color: #64748b; font-size: 1.35rem; cursor: pointer; }
+.explorer-suggestions { position: absolute; z-index: 5; inset: calc(100% - 1.45rem) 0 auto; overflow: hidden; border: 1px solid #dde3e9; border-radius: 9px; background: #fff; box-shadow: 0 10px 25px #0f172a1a; }
+.explorer-suggestion { display: block; width: 100%; padding: .65rem .85rem; border: 0; border-bottom: 1px solid #f1f5f9; background: #fff; color: #1c2430; text-align: left; font: inherit; cursor: pointer; }
+.explorer-suggestion:hover, .explorer-suggestion:focus { background: #f4f7fb; }
+.explorer-suggestion span { margin-left: .3rem; color: #64748b; font-size: .85rem; }
+.explorer-result-heading { display: flex; align-items: end; justify-content: space-between; gap: 1rem; margin-bottom: .85rem; }
+.explorer-result-heading h2 { margin: 0; font-size: clamp(1.15rem, 3vw, 1.55rem); }
+.explorer-result-heading > strong { flex: 0 0 auto; color: #64748b; font-size: .85rem; font-weight: 550; }
+.explorer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: .75rem; }
+.explorer-country { display: flex; align-items: center; min-width: 0; gap: .8rem; padding: .7rem; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; text-align: left; font: inherit; cursor: pointer; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; animation: explorer-in .22s ease both; }
+.explorer-country:hover { transform: translateY(-2px); border-color: #bfd3ff; box-shadow: 0 5px 16px #0f172a0d; }
+.explorer-flag { display: grid; flex: 0 0 58px; height: 42px; place-items: center; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 5px; background: #f8fafc; font-size: 1.5rem; }
+.explorer-flag img { width: 100%; height: 100%; object-fit: cover; }
+.explorer-country-copy { display: grid; min-width: 0; gap: .1rem; }
+.explorer-country-copy strong { overflow: hidden; color: #1c2430; text-overflow: ellipsis; white-space: nowrap; }
+.explorer-country-copy > span, .explorer-country-copy small { color: #64748b; font-size: .8rem; }
+.explorer-country-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.explorer-arrow { margin-left: auto; color: #94a3b8; }
+.explorer-empty { padding: 1.5rem; border: 1px dashed #cbd5e1; border-radius: 10px; background: #fff; color: #64748b; text-align: center; }
+@keyframes explorer-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 560px) { .explorer-heading { padding-top: 1.3rem; } .explorer-result-heading { align-items: start; flex-direction: column; gap: .4rem; } }
+
 /* ==========================================================================
    Fitur 2: Filter Region & Sorting UI (Johannes Rivano)
    ========================================================================== */

@@ -19,12 +19,15 @@ import { detailHtml } from './feature-detail.js';
 import { loadFavorites, saveFavorites, toggleFavorite, statsHtml } from './feature-favorites.js';
 import { createFlagGlobe, centroid } from './feature-globe.js';
 import { REGION_CENTERS } from './country-coordinates.js';
+import { explorerHtml, bindExplorer } from './feature-explorer.js';
 import { flagImageUrl, formatNumber, escapeHtml, computeStats } from './utils.js';
 
 const statusEl = document.getElementById('status');
 const globeSection = document.getElementById('globe-section');
 const listSection = document.getElementById('list-section');
 const detailSection = document.getElementById('detail-section');
+const explorerSection = document.getElementById('explorer-section');
+const explorerView = document.getElementById('explorer-view');
 const globeEl = document.getElementById('globe');
 const globeCard = document.getElementById('globe-card');
 const globeFilterSlot = document.getElementById('globe-filter-slot');
@@ -33,9 +36,10 @@ const listView = document.getElementById('list-view');
 const detailView = document.getElementById('detail-view');
 const navGlobe = document.getElementById('nav-globe');
 const navList = document.getElementById('nav-list');
+const navExplorer = document.getElementById('nav-explorer');
 
 const state = {
-  viewMode: 'globe', // 'globe' | 'list' | 'detail'
+  viewMode: 'globe', // 'globe' | 'list' | 'explorer' | 'detail'
   previousView: 'list', // view asal sebelum masuk detail (untuk tombol kembali)
   selectedCountry: null,
   region: '',
@@ -53,6 +57,7 @@ const state = {
 // Daftar lengkap (untuk globe, subregion, dan tampilan favorit saja).
 // Diambil sekali lalu di-cache di api.js; null sampai berhasil dimuat.
 let allCountries = null;
+let allCountriesError = '';
 let globe = null;
 let globeReady = false;
 
@@ -80,6 +85,7 @@ function showView(view) {
   if (globeSection) globeSection.hidden = view !== 'globe';
   if (listSection) listSection.hidden = view !== 'list';
   if (detailSection) detailSection.hidden = view !== 'detail';
+  if (explorerSection) explorerSection.hidden = view !== 'explorer';
   if (navGlobe) {
     navGlobe.classList.toggle('is-active', view === 'globe');
     if (view === 'globe') navGlobe.setAttribute('aria-current', 'page');
@@ -90,10 +96,17 @@ function showView(view) {
     if (view === 'list') navList.setAttribute('aria-current', 'page');
     else navList.removeAttribute('aria-current');
   }
+  if (navExplorer) {
+    navExplorer.classList.toggle('is-active', view === 'explorer');
+    if (view === 'explorer') navExplorer.setAttribute('aria-current', 'page');
+    else navExplorer.removeAttribute('aria-current');
+  }
   if (view === 'list') {
     // renderUI() ikut menempatkan filter ke slot daftar.
     if (state.countries.length > 0) renderUI();
     else loadData();
+  } else if (view === 'explorer') {
+    renderExplorer();
   } else {
     renderFilterControls();
   }
@@ -108,9 +121,34 @@ function routeFromHash() {
     else showView('globe');
   } else if (hash === '#/daftar') {
     showView('list');
+  } else if (hash === '#/jelajah') {
+    showView('explorer');
   } else {
     showView('globe');
   }
+}
+
+function renderExplorer() {
+  if (!explorerView) return;
+  if (allCountriesError) {
+    explorerView.innerHTML = `<div class="explorer-empty">Gagal memuat data negara: ${escapeHtml(allCountriesError)}</div>`;
+    return;
+  }
+  if (!Array.isArray(allCountries)) {
+    explorerView.innerHTML = '<div class="explorer-empty">Memuat data negara…</div>';
+    return;
+  }
+  explorerView.innerHTML = explorerHtml();
+  bindExplorer(explorerView, allCountries, goToDetail);
+}
+
+function populationScope() {
+  if (!Array.isArray(allCountries)) return null;
+  let countries = allCountries;
+  if (state.region) countries = filterCountriesByRegion(countries, state.region);
+  if (state.subregion) countries = countries.filter((country) => country.subregion === state.subregion);
+  if (state.favOnly) countries = countries.filter((country) => state.favorites.has(country.detailKey));
+  return countries;
 }
 
 // --- Globe ---------------------------------------------------------------
@@ -221,11 +259,17 @@ function loadAllCountries() {
   fetchAllCountries()
     .then((list) => {
       allCountries = list;
+      allCountriesError = '';
       refreshGlobeMarkers();
       renderFilterControls();
+      if (state.viewMode === 'explorer') renderExplorer();
+      if (state.viewMode === 'list') renderUI();
     })
     .catch(() => {
-      allCountries = [];
+      allCountries = null;
+      allCountriesError = 'Periksa koneksi atau API key, lalu muat ulang halaman.';
+      if (state.viewMode === 'explorer') renderExplorer();
+      if (state.viewMode === 'list') renderUI();
     });
 }
 
@@ -482,8 +526,8 @@ function renderUI() {
   if (!listView) return;
   const sorted = sortCountries(state.countries, state.sort);
   const paginationHtmlContent = renderPaginationHtml(state.meta, state.offset, state.limit);
-  const stats = computeStats(state.meta, state.countries, state.favorites);
-  const statsBar = statsHtml(stats, isDemoMode());
+  const stats = computeStats(state.meta, state.countries, state.favorites, populationScope());
+  const statsBar = statsHtml(stats, isDemoMode(), state.subregion || state.region || 'Dunia');
 
   const total = state.meta && typeof state.meta.total === 'number' ? state.meta.total : sorted.length;
   const regionInfo = state.region
@@ -580,8 +624,8 @@ if (listView) {
     // Perbarui angka favorit di bilah statistik tanpa render ulang penuh.
     const statsBar = listView.querySelector('.stats');
     if (statsBar) {
-      const stats = computeStats(state.meta, state.countries, state.favorites);
-      statsBar.outerHTML = statsHtml(stats, isDemoMode());
+      const stats = computeStats(state.meta, state.countries, state.favorites, populationScope());
+      statsBar.outerHTML = statsHtml(stats, isDemoMode(), state.subregion || state.region || 'Dunia');
     }
   });
 }
@@ -632,6 +676,7 @@ async function loadData() {
 window.addEventListener('hashchange', routeFromHash);
 
 if (!hasRealKey() && !isDemoMode()) {
+  allCountriesError = 'API key belum diisi. Isi js/config.js atau buka mode demo (?demo=1).';
   if (globeSection) globeSection.hidden = true;
   if (listView) listView.innerHTML = setupNoticeHtml();
   showView('list');

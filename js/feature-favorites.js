@@ -5,7 +5,7 @@
 // - Favorit disimpan sebagai daftar detailKey (alpha-3, atau nama bila tidak
 //   ada kode) di localStorage, kunci STORAGE_KEY di bawah.
 // - Statistik: total negara, jumlah ditampilkan, jumlah favorit, dan negara
-//   terpadat di daftar yang sedang dimuat (lihat utils.js: computeStats).
+//   terpadat dari katalog penuh (lihat utils.js: computeStats).
 // - Fungsi di bawah ini adalah kontrak antarmuka. Jangan ubah nama fungsinya.
 
 import { escapeHtml, formatNumber } from './utils.js';
@@ -57,7 +57,7 @@ export function toggleFavorite(favorites, key) {
   return next;
 }
 
-export function statsHtml(stats, demoMode) {
+export function statsHtml(stats, demoMode, populationScope = 'Dunia') {
   const total = stats && typeof stats.total === 'number' ? formatNumber(stats.total) : '0';
   const loaded = stats && typeof stats.loaded === 'number' ? formatNumber(stats.loaded) : '0';
   const favoriteCount =
@@ -71,6 +71,6 @@ export function statsHtml(stats, demoMode) {
     <span>Total negara: <strong>${total}</strong></span>
     <span>Ditampilkan: <strong>${loaded}</strong></span>
     <span>Favorit: <strong>${favoriteCount}</strong></span>
-    <span>Terpadat: <strong>${mostText}</strong></span>${demoBadge}
+    <span>Terpadat: <strong>${mostText}</strong> <span class="muted">(${escapeHtml(populationScope)})</span></span>${demoBadge}
   </div>`;
 }
