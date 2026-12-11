@@ -3,9 +3,9 @@
   "name": "jelajah-negara",
   "private": true,
   "scripts": {
-    "check": "node --check js/api.js && node --check js/utils.js && node --check js/feature-list.js && node --check js/feature-filter.js && node --check js/feature-detail.js && node --check js/feature-favorites.js && node --check js/app.js && node --check tests/test-logic.mjs && node --check js/country-coordinates.js && node --check js/feature-globe.js",
+    "check": "node --check js/api.js && node --check js/utils.js && node --check js/feature-list.js && node --check js/feature-filter.js && node --check js/feature-detail.js && node --check js/feature-favorites.js && node --check js/app.js && node --check tests/test-logic.mjs && node --check tests/test-tugas-besar.mjs && node --check js/country-coordinates.js && node --check js/feature-globe.js",
     "start": "python3 -m http.server 8000",
-    "test": "node tests/test-logic.mjs"
+    "test": "node tests/test-logic.mjs && node tests/test-tugas-besar.mjs"
   },
   "type": "module",
   "version": "1.0.0"
