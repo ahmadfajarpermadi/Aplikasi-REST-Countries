@@ -1,0 +1,58 @@
+name: CI/CD
+
+# CI: cek sintaks + test di setiap push dan PR ke main.
+# CD: deploy ke GitHub Pages hanya bila CI hijau dan push ke main.
+# API key dibaca dari GitHub Secret RESTCOUNTRIES_API_KEY (slide: "Gunakan
+# Github Secret untuk menyimpan API Key Agar aman"). Secret TIDAK pernah
+# ditulis di repo — Actions mengisinya ke js/config.js saat deploy saja.
+# Catatan: key ini client-side, jadi pengunjung situs tetap bisa melihatnya
+# lewat DevTools. Secret menjaga key tidak bocor di repo/log, bukan dari
+# pengunjung situs. Bila Secret belum diisi, situs tetap tayang dan mode
+# demo (?demo=1) tetap jalan.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Cek sintaks semua file JS
+        run: npm run check
+      - name: Jalankan test
+        run: npm test
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Isi API key dari GitHub Secret
+        run: |
+          printf "window.RESTCOUNTRIES_API_KEY = '%s';\n" "${{ secrets.RESTCOUNTRIES_API_KEY }}" > js/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - id: deployment
+        uses: actions/deploy-pages@v4
