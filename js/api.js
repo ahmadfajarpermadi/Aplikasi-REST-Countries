@@ -18,6 +18,8 @@ export const LIST_FIELDS = [
   'region',
   'subregion',
   'population',
+  'languages',
+  'currencies',
 ].join(',');
 
 export function getApiKey() {
@@ -45,8 +47,8 @@ export function normalizeCountry(r = {}) {
   const flag = r.flag || {};
   const area = r.area || {};
   const capitals = Array.isArray(r.capitals) ? r.capitals : [];
-  const languages = Array.isArray(r.languages) ? r.languages : [];
-  const currencies = Array.isArray(r.currencies) ? r.currencies : [];
+  const languages = Array.isArray(r.languages) ? r.languages : Object.entries(r.languages || {}).map(([code, name]) => ({ code, name }));
+  const currencies = Array.isArray(r.currencies) ? r.currencies : Object.entries(r.currencies || {}).map(([code, value]) => ({ code, ...value }));
   const borders = Array.isArray(r.borders) ? r.borders : [];
   const timezones = Array.isArray(r.timezones) ? r.timezones : [];
   const continents = Array.isArray(r.continents) ? r.continents : [];
@@ -71,7 +73,7 @@ export function normalizeCountry(r = {}) {
       .map((l) => ({
         name: l.name || '',
         nativeName: l.native_name || '',
-        code: l.iso639_1 || l.bcp47 || '',
+        code: l.iso639_1 || l.bcp47 || l.code || '',
       }))
       .filter((l) => l.name),
     currencies: currencies
