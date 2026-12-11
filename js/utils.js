@@ -45,11 +45,16 @@ export function sortCountries(list, sortKey) {
   }
 }
 
-export function computeStats(meta, loaded, favorites) {
-  const mostPopulous = loaded.reduce(
-    (max, c) => (c.population > (max ? max.population : -1) ? c : max),
-    null,
-  );
+export function computeStats(meta, loaded, favorites, populationSource = loaded) {
+  // Gunakan seluruh katalog untuk statistik terpadat; `loaded` biasanya
+  // hanya berisi satu halaman daftar. Null berarti katalog belum tersedia.
+  const populationCountries = Array.isArray(populationSource) ? populationSource : [];
+  const mostPopulous = populationCountries.reduce((max, country) => {
+    const population = Number(country && country.population);
+    if (!country || !Number.isFinite(population) || population < 0) return max;
+    if (!max || population > max.population) return { ...country, population };
+    return max;
+  }, null);
   return {
     total: meta && typeof meta.total === 'number' ? meta.total : 0,
     loaded: loaded.length,
