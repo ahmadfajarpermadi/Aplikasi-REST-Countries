@@ -31,6 +31,13 @@ import {
 } from '../js/feature-favorites.js';
 import { coordinatesFor, COUNTRY_COORDINATES } from '../js/country-coordinates.js';
 import { centroid, phiForLocation } from '../js/feature-globe.js';
+import {
+  favoriteCountries,
+  favoritesToCsv,
+  buildShareHash,
+  buildShareUrl,
+  parseSharedFavorites,
+} from '../js/feature-export.js';
 
 const fixture = JSON.parse(
   readFileSync(new URL('./fixtures/countries.json', import.meta.url), 'utf-8'),
@@ -292,6 +299,61 @@ test('Globe: phiForLocation memusatkan titik di tengah (sisi depan)', () => {
   const phi = phiForLocation([-6.2088, 106.8456]);
   assert.ok(Number.isFinite(phi));
   assert.ok(phi >= 0 && phi <= Math.PI * 2);
+});
+
+
+// --- Fitur 7: ekspor favorit + bagikan tautan ---
+test('Fitur 7: favoriteCountries menyaring favorit dan mengurutkan nama', () => {
+  const all = [
+    { name: 'Jepang', detailKey: 'JPN' },
+    { name: 'Indonesia', detailKey: 'IDN' },
+    { name: 'Malaysia', detailKey: 'MYS' },
+  ];
+  const fav = favoriteCountries(all, new Set(['JPN', 'IDN']));
+  assert.deepEqual(fav.map((c) => c.detailKey), ['IDN', 'JPN']);
+  assert.deepEqual(favoriteCountries(null, new Set(['IDN'])), []);
+  assert.deepEqual(favoriteCountries(all, null), []);
+});
+
+test('Fitur 7: favoritesToCsv header + baris + escape koma/kutip', () => {
+  const csv = favoritesToCsv([
+    {
+      name: 'Indonesia',
+      officialName: 'Republic of Indonesia',
+      alpha3: 'IDN',
+      detailKey: 'IDN',
+      capital: 'Jakarta',
+      region: 'Asia',
+      subregion: 'South-eastern Asia',
+      population: 290125073,
+      languages: [{ name: 'Indonesian' }],
+      currencies: [{ code: 'IDR', name: 'Indonesian rupiah' }],
+    },
+    { name: 'Negara, "Kutip"', detailKey: 'XXX', population: 10, languages: [], currencies: [] },
+  ]);
+  const lines = csv.trimEnd().split('\r\n');
+  assert.equal(lines[0], 'nama,nama_resmi,kode_alpha3,ibu_kota,region,subregion,populasi,bahasa,mata_uang');
+  assert.match(lines[1], /^Indonesia,Republic of Indonesia,IDN,Jakarta,Asia,South-eastern Asia,290125073,Indonesian,IDR \(Indonesian rupiah\)$/);
+  assert.match(lines[2], /^"Negara, ""Kutip""",,XXX,,,,10,,$/);
+  assert.equal(favoritesToCsv([]).trimEnd().split('\r\n').length, 1);
+});
+
+test('Fitur 7: buildShareHash/buildShareUrl urut dan kosong aman', () => {
+  assert.equal(buildShareHash(new Set(['JPN', 'IDN'])), '#/daftar?fav=IDN,JPN');
+  assert.equal(buildShareHash(new Set()), '#/daftar');
+  assert.equal(
+    buildShareUrl('https://contoh.github.io/app/#/daftar', new Set(['IDN'])),
+    'https://contoh.github.io/app/#/daftar?fav=IDN',
+  );
+});
+
+test('Fitur 7: parseSharedFavorites membaca hash berbagi saja', () => {
+  assert.deepEqual(parseSharedFavorites('#/daftar?fav=IDN,JPN'), ['IDN', 'JPN']);
+  assert.deepEqual(parseSharedFavorites('#/daftar?fav=IDN,IDN'), ['IDN']);
+  assert.deepEqual(parseSharedFavorites('#/daftar'), []);
+  assert.deepEqual(parseSharedFavorites('#/detail/IDN'), []);
+  assert.deepEqual(parseSharedFavorites(''), []);
+  assert.deepEqual(parseSharedFavorites(null), []);
 });
 
 console.log(`\nHasil: ${passed} lolos`);

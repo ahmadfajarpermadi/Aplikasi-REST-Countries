@@ -8,6 +8,7 @@
 //   #/jelajah     -> Explorer negara.
 //   #/detail/KEY  -> Detail negara: halaman sendiri.
 //   #/bandingkan  -> Perbandingan 2 negara berdampingan.
+//   #/daftar?fav=IDN,JPN -> Daftar favorit dari tautan berbagi (Fitur 7).
 import {
   fetchCountryList,
   fetchCountryDetail,
@@ -18,6 +19,12 @@ import {
 import { filterBarHtml, filterCountriesByRegion, sortCountries } from './feature-filter.js';
 import { detailHtml } from './feature-detail.js';
 import { loadFavorites, saveFavorites, toggleFavorite, statsHtml } from './feature-favorites.js';
+import {
+  favoriteCountries,
+  favoritesToCsv,
+  buildShareUrl,
+  parseSharedFavorites,
+} from './feature-export.js';
 import { createFlagGlobe, centroid } from './feature-globe.js';
 import { compareHtml, matchCountry } from './feature-compare.js';
 import { REGION_CENTERS } from './country-coordinates.js';
@@ -126,7 +133,17 @@ function routeFromHash() {
     else showView('globe');
   } else if (hash === '#/bandingkan') {
     openCompareView();
-  } else if (hash === '#/daftar') {
+  } else if (hash === '#/daftar' || hash.startsWith('#/daftar?fav=')) {
+    const shared = parseSharedFavorites(hash);
+    if (shared.length) {
+      // Fitur 7: favorit dari tautan berbagi digabung ke favorit lokal,
+      // lalu daftar langsung disaring ke favorit saja.
+      state.favorites = new Set([...state.favorites, ...shared]);
+      saveFavorites(state.favorites);
+      state.favOnly = true;
+      state.offset = 0;
+      loadData();
+    }
     showView('list');
   } else if (hash === '#/jelajah') {
     showView('explorer');
@@ -740,9 +757,17 @@ function renderUI() {
         <input type="checkbox" id="fav-only" ${state.favOnly ? 'checked' : ''}>
         Tampilkan favorit saja
       </label>
-      <a href="#/bandingkan" id="open-compare-btn" class="fav-btn" style="margin: 0; text-decoration: none; color: inherit; font-weight: 600;">
-        ⚖️ Bandingkan 2 Negara
-      </a>
+      <span style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+        <button type="button" id="export-fav-btn" class="fav-btn" style="margin: 0; font-weight: 600;">
+          ⬇ Ekspor Favorit (CSV)
+        </button>
+        <button type="button" id="share-fav-btn" class="fav-btn" style="margin: 0; font-weight: 600;">
+          🔗 Bagikan Favorit
+        </button>
+        <a href="#/bandingkan" id="open-compare-btn" class="fav-btn" style="margin: 0; text-decoration: none; color: inherit; font-weight: 600;">
+          ⚖️ Bandingkan 2 Negara
+        </a>
+      </span>
     </div>
     ${statsBar}
     ${infoBadge}
@@ -762,6 +787,49 @@ function attachListEvents() {
       state.favOnly = e.target.checked;
       state.offset = 0;
       loadData();
+    });
+  }
+
+  const exportBtn = document.getElementById('export-fav-btn');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', async () => {
+      if (!state.favorites.size) {
+        setStatus('Belum ada negara favorit untuk diekspor. Tambahkan favorit lewat tombol ☆ dulu.', true);
+        return;
+      }
+      try {
+        const all = await fetchAllCountries();
+        const csv = favoritesToCsv(favoriteCountries(all, state.favorites));
+        const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'negara-favorit.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        setStatus(`Berhasil mengekspor ${state.favorites.size} negara favorit ke negara-favorit.csv.`);
+      } catch (err) {
+        setStatus(`Gagal mengekspor favorit: ${err.message}`, true);
+      }
+    });
+  }
+
+  const shareBtn = document.getElementById('share-fav-btn');
+  if (shareBtn) {
+    shareBtn.addEventListener('click', async () => {
+      if (!state.favorites.size) {
+        setStatus('Belum ada negara favorit untuk dibagikan. Tambahkan favorit lewat tombol ☆ dulu.', true);
+        return;
+      }
+      const url = buildShareUrl(window.location.href, state.favorites);
+      try {
+        await navigator.clipboard.writeText(url);
+        setStatus('Tautan favorit tersalin. Kirim tautan itu ke temanmu untuk membagikan daftar favoritmu.');
+      } catch {
+        setStatus(`Salin tautan ini untuk membagikan favoritmu: ${url}`);
+      }
     });
   }
 
