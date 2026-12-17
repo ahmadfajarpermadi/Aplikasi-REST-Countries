@@ -16,6 +16,7 @@ import {
   hasRealKey,
   isDemoMode,
 } from './api.js';
+import { listHtml, paginationHtml } from './feature-list.js';
 import { filterBarHtml, filterCountriesByRegion, sortCountries } from './feature-filter.js';
 import { detailHtml } from './feature-detail.js';
 import { loadFavorites, saveFavorites, toggleFavorite, statsHtml } from './feature-favorites.js';
@@ -55,6 +56,7 @@ const state = {
   compareKeyB: '',
   compareCountryA: null,
   compareCountryB: null,
+  query: '',
   region: '',
   subregion: '',
   sort: 'nama-az',
@@ -166,12 +168,23 @@ function renderExplorer() {
   bindExplorer(explorerView, allCountries, goToDetail);
 }
 
+function filterByQuery(list, query) {
+  const needle = typeof query === 'string' ? query.trim().toLowerCase() : '';
+  if (!needle) return list;
+  return list.filter(
+    (country) =>
+      (country.name || '').toLowerCase().includes(needle) ||
+      (country.officialName || '').toLowerCase().includes(needle),
+  );
+}
+
 function populationScope() {
   if (!Array.isArray(allCountries)) return null;
   let countries = allCountries;
   if (state.region) countries = filterCountriesByRegion(countries, state.region);
   if (state.subregion) countries = countries.filter((country) => country.subregion === state.subregion);
   if (state.favOnly) countries = countries.filter((country) => state.favorites.has(country.detailKey));
+  if (state.query) countries = filterByQuery(countries, state.query);
   return countries;
 }
 
@@ -378,6 +391,7 @@ function attachFilterEvents() {
 
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
+      state.query = '';
       state.region = '';
       state.subregion = '';
       state.sort = 'nama-az';
@@ -575,84 +589,6 @@ function renderCompareUI() {
   });
 }
 
-// --- Kartu negara (Fitur 4: tombol favorit) ------------------------------
-function countryCardHtml(c) {
-  const flagSrc = flagImageUrl(c);
-  const flagEl = flagSrc
-    ? `<img src="${escapeHtml(flagSrc)}" alt="Bendera ${escapeHtml(c.name)}" class="card-flag" loading="lazy">`
-    : `<div class="card-flag card-flag--empty">${escapeHtml(c.emoji || '🏳️')}</div>`;
-
-  const detailKey = escapeHtml(c.detailKey || c.alpha3 || c.name);
-  const key = c.detailKey || c.alpha3 || c.name;
-  const isFav = state.favorites.has(key);
-
-  return `
-    <article class="card">
-      <a href="#/detail/${encodeURIComponent(c.detailKey || c.alpha3 || c.name)}" class="card-link" data-detail-key="${detailKey}">
-        ${flagEl}
-        <div class="card-content">
-          <h3 style="margin: 0.6rem 0 0.3rem; font-size: 1.05rem;">${escapeHtml(c.name)}</h3>
-          <p class="card-meta"><strong>Region:</strong> ${escapeHtml(c.region || '-')}</p>
-          <p class="card-meta"><strong>Ibu kota:</strong> ${escapeHtml(c.capital || '-')}</p>
-          <p class="card-meta"><strong>Populasi:</strong> ${formatNumber(c.population)} jiwa</p>
-        </div>
-      </a>
-      <button type="button" class="card-fav-btn ${isFav ? 'is-fav' : ''}" data-fav-key="${detailKey}" aria-pressed="${isFav}" title="${isFav ? 'Hapus dari favorit' : 'Tambah ke favorit'}">${isFav ? '★ Favorit' : '☆ Favorit'}</button>
-    </article>
-  `;
-}
-
-function renderPaginationHtml(meta, offset, limit) {
-  const total = meta && typeof meta.total === 'number' ? meta.total : 0;
-  if (total <= limit) return '';
-
-  const currentPage = Math.floor(offset / limit) + 1;
-  const totalPages = Math.ceil(total / limit);
-
-  const startItem = offset + 1;
-  const endItem = Math.min(offset + limit, total);
-
-  const maxButtons = 5;
-  let startPage = Math.max(1, currentPage - 2);
-  let endPage = Math.min(totalPages, startPage + maxButtons - 1);
-  if (endPage - startPage < maxButtons - 1) {
-    startPage = Math.max(1, endPage - maxButtons + 1);
-  }
-
-  const pages = [];
-  for (let i = startPage; i <= endPage; i++) {
-    pages.push(i);
-  }
-
-  const prevDisabled = currentPage === 1 ? 'disabled' : '';
-  const nextDisabled = currentPage === totalPages ? 'disabled' : '';
-
-  const pageButtons = pages.map((p) => {
-    const isActive = p === currentPage ? 'class="page-btn is-active" aria-current="page"' : 'class="page-btn"';
-    return `<button type="button" ${isActive} data-page="${p}">${p}</button>`;
-  }).join('');
-
-  return `
-    <nav class="pagination" aria-label="Navigasi Halaman Negara">
-      <div class="pagination-info">
-        Menampilkan <strong>${startItem}–${endItem}</strong> dari <strong>${total}</strong> negara
-        (Halaman <strong>${currentPage}</strong> dari <strong>${totalPages}</strong>)
-      </div>
-      <div class="pagination-controls">
-        <button type="button" class="pagination-btn" id="pagination-prev" data-page="${currentPage - 1}" ${prevDisabled} title="Halaman sebelumnya">
-          ◀ Sebelumnya
-        </button>
-        <div class="pagination-pages">
-          ${pageButtons}
-        </div>
-        <button type="button" class="pagination-btn" id="pagination-next" data-page="${currentPage + 1}" ${nextDisabled} title="Halaman berikutnya">
-          Berikutnya ▶
-        </button>
-      </div>
-    </nav>
-  `;
-}
-
 // --- Detail (halaman sendiri) --------------------------------------------
 function goToDetail(key) {
   if (!key) return;
@@ -725,11 +661,15 @@ function renderDetailUI() {
 function renderUI() {
   if (!listView) return;
   const sorted = sortCountries(state.countries, state.sort);
-  const paginationHtmlContent = renderPaginationHtml(state.meta, state.offset, state.limit);
+  const listHtmlContent = listHtml(sorted, state.favorites, { query: state.query });
+  const paginationHtmlContent = paginationHtml(state.meta, state.offset, state.limit);
   const stats = computeStats(state.meta, state.countries, state.favorites, populationScope());
   const statsBar = statsHtml(stats, isDemoMode(), state.subregion || state.region || 'Dunia');
 
   const total = state.meta && typeof state.meta.total === 'number' ? state.meta.total : sorted.length;
+  const queryInfo = state.query
+    ? `untuk "<strong>${escapeHtml(state.query)}</strong>" `
+    : '';
   const regionInfo = state.region
     ? `di region <strong>${escapeHtml(state.region)}</strong>${state.subregion ? ` (${escapeHtml(state.subregion)})` : ''}`
     : 'di semua region';
@@ -740,16 +680,12 @@ function renderUI() {
   const infoBadge = `
     <div class="filter-info-badge">
       <span>
-        Total <strong>${total}</strong> negara ${regionInfo}
+        Total <strong>${total}</strong> negara ${queryInfo}${regionInfo}
         ${total > state.limit ? `— Halaman <strong>${currentPage}/${totalPages}</strong>` : ''}
       </span>
       <span style="font-size: 0.85rem; color: #55606e;">${isDemoMode() ? 'Mode Demo' : 'Live API'}</span>
     </div>
   `;
-
-  const cardsHtml = sorted.length > 0
-    ? `<div class="grid">${sorted.map(countryCardHtml).join('')}</div>`
-    : `<p class="empty">${state.favOnly ? 'Belum ada negara favorit. Tambahkan favorit lewat tombol ☆ di kartu atau halaman detail.' : 'Tidak ada negara yang ditemukan untuk filter ini.'}</p>`;
 
   listView.innerHTML = `
     <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem;">
@@ -771,7 +707,7 @@ function renderUI() {
     </div>
     ${statsBar}
     ${infoBadge}
-    ${cardsHtml}
+    ${listHtmlContent}
     ${paginationHtmlContent}
   `;
 
@@ -780,6 +716,29 @@ function renderUI() {
 }
 
 function attachListEvents() {
+  const searchForm = listView.querySelector('[data-search-form]');
+  if (searchForm) {
+    searchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = searchForm.querySelector('#country-search');
+      state.query = input ? input.value.trim() : '';
+      state.offset = 0;
+      loadData();
+    });
+
+    const searchInput = searchForm.querySelector('#country-search');
+    if (searchInput) {
+      searchInput.addEventListener('search', () => {
+        const nextQuery = searchInput.value.trim();
+        if (nextQuery !== state.query) {
+          state.query = nextQuery;
+          state.offset = 0;
+          loadData();
+        }
+      });
+    }
+  }
+
   const favOnlyBox = document.getElementById('fav-only');
 
   if (favOnlyBox) {
@@ -901,12 +860,14 @@ async function loadData() {
       let list = [...all].filter((c) => state.favorites.has(c.detailKey));
       if (state.region) list = filterCountriesByRegion(list, state.region);
       if (state.subregion) list = list.filter((c) => c.subregion === state.subregion);
+      if (state.query) list = filterByQuery(list, state.query);
       const total = list.length;
       const page = list.slice(state.offset, state.offset + state.limit);
       state.countries = page;
       state.meta = { total, count: page.length, limit: state.limit, offset: state.offset, more: state.offset + page.length < total };
     } else {
       const params = { limit: state.limit, offset: state.offset };
+      if (state.query) params.q = state.query;
       if (state.region) params.region = state.region;
       if (state.subregion) params.subregion = state.subregion;
       const res = await fetchCountryList(params);

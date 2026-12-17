@@ -57,6 +57,21 @@ a { color: #0b5fff; }
   border-radius: 4px; padding: 0 0.4rem;
 }
 
+.country-search {
+  display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem;
+}
+.country-search label { font-size: 0.9rem; font-weight: 600; color: #1c2430; }
+.country-search-controls { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.country-search-controls input {
+  flex: 1 1 240px; padding: 0.55rem 0.75rem; font-size: 1rem; font-family: inherit;
+  border: 1px solid #c3ccd6; border-radius: 6px; background: #fff;
+}
+.country-search-controls button {
+  padding: 0.55rem 1rem; font-size: 0.95rem; font-weight: 600; font-family: inherit;
+  color: #fff; background: #0b5fff; border: 1px solid #0b5fff; border-radius: 6px; cursor: pointer;
+}
+.country-search-controls button:hover { background: #084cd6; border-color: #084cd6; }
+
 .grid {
   display: grid; gap: 1rem;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -66,8 +81,8 @@ a { color: #0b5fff; }
   padding: 0.9rem; position: relative;
 }
 .card-link { text-decoration: none; color: inherit; }
-.card-link h3 { margin: 0.6rem 0 0.3rem; font-size: 1.05rem; }
-.card-link:hover h3 { color: #0b5fff; text-decoration: underline; }
+.card-link h2, .card-link h3 { margin: 0.6rem 0 0.3rem; font-size: 1.05rem; }
+.card-link:hover h2, .card-link:hover h3 { color: #0b5fff; text-decoration: underline; }
 .card-flag {
   width: 100%; aspect-ratio: 8 / 5; object-fit: cover;
   border: 1px solid #dde3e9; border-radius: 4px; display: block;
